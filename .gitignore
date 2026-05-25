@@ -1,0 +1,50 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+*.egg
+.eggs/
+dist/
+build/
+*.pyo
+
+# Jupyter
+.ipynb_checkpoints/
+
+# PyTorch checkpoints & weights
+*.pt
+*.pth
+*.ckpt
+checkpoints/
+
+# NFS temp files
+.nfs*
+
+# Videos
+*.mp4
+*.avi
+*.mov
+*.gif
+*.webm
+
+# Data
+*.hdf5
+*.h5
+*.npy
+*.npz
+
+# Logs & outputs
+logs/
+wandb/
+outputs/
+viz/
+
+# Environment
+.env
+*.env
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*~

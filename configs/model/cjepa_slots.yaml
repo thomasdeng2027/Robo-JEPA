@@ -1,0 +1,41 @@
+# configs/model/cjepa_slots.yaml
+# Model configuration for object-centric world model.
+
+# ── Slot encoder ──────────────────────────────────────────────────────────────
+# Backbone note: C-JEPA uses DINOv2 ViT-Small as a frozen feature extractor.
+# It is a self-supervised vision model (NOT a VLM).
+# Access path: HuggingFace transformers "facebook/dinov2-small" → SlotAttention.
+# We do NOT go through VideoSAUR's import structure (it uses cjepa-specific paths
+# that break outside the cjepa repo).
+slot_encoder:
+  type: dinov2                 # dinov2 | videosaur | dino_patch | placeholder
+  num_slots: 7
+  slot_dim: 128
+  freeze: true                 # keep DINOv2 backbone frozen
+  dino_model: facebook/dinov2-small   # or facebook/dinov2-base (feat_dim 768)
+  n_iters: 3                   # SlotAttention iterations
+  # For VideoSAUR checkpoint (set type: videosaur):
+  # checkpoint_path: /path/to/videosaur_checkpoint.ckpt
+
+# ── C-JEPA Masked Slot Predictor ─────────────────────────────────────────────
+predictor:
+  num_slots: 7                 # must match slot_encoder.num_slots
+  slot_dim: 128                # must match slot_encoder.slot_dim
+  history_frames: 5            # T_h: number of context frames
+  pred_frames: 3               # T_p: number of future frames to predict
+  num_masked_slots: 2          # M: how many object slots to mask
+  action_dim: 7                # robot action dim [dx,dy,dz,droll,dpitch,dyaw,gripper]
+  condition_on_actions: true   # fuse actions into slot sequence
+  loss_type: hungarian_mse     # hungarian_mse | mse | cosine
+  depth: 6                     # transformer depth
+  heads: 8                     # attention heads (use 16 for full-scale)
+  dim_head: 64
+  mlp_dim: 2048
+  dropout: 0.1
+  seed: 42
+
+# ── Target encoder (frozen copy for stable targets) ──────────────────────────
+# Following JEPA paradigm: online encoder trains, target encoder is EMA
+target_encoder:
+  use_ema: true
+  ema_decay: 0.996

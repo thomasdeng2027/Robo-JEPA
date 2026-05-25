@@ -1,0 +1,79 @@
+# configs/train/train_cjepa_libero.yaml
+# Training configuration for Robo-JEPA on LIBERO data.
+
+defaults:
+  - _self_
+
+# ── Data ──────────────────────────────────────────────────────────────────────
+data:
+  libero_root: null            # null = use LIBERO_DATASETS_DIR env var
+  camera: agentview
+  history_frames: 5
+  pred_frames: 3
+  frameskip: 1
+  batch_size: 12               # reduced from 32: 224px uses ~3x more VRAM than 128px
+  num_workers: 4
+  val_fraction: 0.05
+  seed: 42
+  image_size: 224              # DINOv2 patch14 native res: 224px → 16×16=256 patches
+
+# ── Model (inline or reference configs/model/cjepa_slots.yaml) ───────────────
+slot_encoder:
+  type: dinov2                 # dinov2 (recommended) | videosaur | dino_patch | placeholder
+  num_slots: 8                 # keep original; more slots risks dead slots without entropy regularization
+  slot_dim: 128
+  freeze: true
+  dino_model: facebook/dinov2-small
+  n_iters: 5                   # more iters → sharper, more competitive attention maps
+
+predictor:
+  num_slots: 8                 # must match slot_encoder.num_slots
+  slot_dim: 128
+  history_frames: 5
+  pred_frames: 3
+  num_masked_slots: 3          # ~25% of slots masked; scale with num_slots
+  action_dim: 7
+  condition_on_actions: true
+  loss_type: hungarian_mse
+  depth: 6
+  heads: 8
+  dim_head: 64
+  mlp_dim: 2048
+  dropout: 0.1
+  seed: 42
+
+target_encoder:
+  use_ema: true
+  ema_decay: 0.996
+
+# ── Optimizer ─────────────────────────────────────────────────────────────────
+optimizer:
+  name: AdamW
+  lr: 5e-4
+  weight_decay: 1e-4
+  betas: [0.9, 0.95]
+
+scheduler:
+  name: cosine
+  warmup_steps: 2000
+  total_steps: 100000
+
+# ── Training ──────────────────────────────────────────────────────────────────
+training:
+  max_steps: 100000
+  val_every_n_steps: 1000
+  log_every_n_steps: 50
+  save_every_n_steps: 5000
+  checkpoint_dir: checkpoints/cjepa_libero
+  use_amp: true               # mixed precision (fp16)
+  grad_clip: 1.0
+  device: cuda
+
+# ── Logging ────────────────────────────────────────────────────────────────────
+wandb:
+  enable: false               # set to true to enable W&B logging
+  project: robo-jepa
+  entity: null                # your W&B username or team
+  name: null                  # run name (auto-generated if null)
+
+seed: 42

@@ -1,0 +1,38 @@
+# ── Core ML ──────────────────────────────────────────────────────────────────
+# Install PyTorch separately via setup_env.sh (CUDA version–specific)
+# torch>=2.1.0
+# torchvision>=0.16.0
+einops>=0.7.0
+scipy>=1.11.0
+
+# ── Config management ────────────────────────────────────────────────────────
+hydra-core>=1.3.0
+omegaconf>=2.3.0
+
+# ── Data / IO ────────────────────────────────────────────────────────────────
+numpy>=1.24.0
+h5py>=3.9.0
+imageio>=2.31.0
+imageio-ffmpeg>=0.4.9
+opencv-python>=4.8.0
+tqdm>=4.66.0
+matplotlib>=3.7.0
+
+# ── Logging / Tracking ───────────────────────────────────────────────────────
+loguru>=0.7.0
+wandb>=0.16.0
+
+# ── VideoSAUR vendored deps ───────────────────────────────────────────────────
+setuptools<70             # provides pkg_resources (required by pytorch-lightning<2)
+pytorch-lightning>=1.8.3,<2.0
+
+# ── Robotics simulation ──────────────────────────────────────────────────────
+# LIBERO and robosuite must be installed separately (see setup_env.sh)
+# robosuite>=1.4.0
+# LIBERO: pip install git+https://github.com/Lifelong-Robot-Learning/LIBERO.git
+
+# ── VideoSAUR slot encoder (optional, from C-JEPA third_party) ───────────────
+# Install from: cjepa/src/third_party/videosaur/
+# pip install -e ../cjepa/src/third_party/videosaur/
+timm>=0.9.7
+transformers>=4.35.0       # DINOv2 backbone via HuggingFace

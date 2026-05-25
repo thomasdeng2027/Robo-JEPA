@@ -1,0 +1,31 @@
+# configs/data/libero_collect.yaml
+# LIBERO-100 dataset configuration.
+# No collection step needed — reads directly from LIBERO expert demo HDF5 files.
+
+# Path to LIBERO-100 HDF5 demo files.
+# Options (in priority order):
+#   1. Set LIBERO_DATASETS_DIR=/path/to/libero/datasets env variable (auto-discovered)
+#   2. Set libero_root here
+#   3. LIBERO Python package path is used as fallback
+libero_root: null   # e.g. /data/libero or ~/libero/datasets
+
+# ── Dataset parameters ────────────────────────────────────────────────────────
+camera: agentview       # agentview | hand | frontview | both
+image_size: 128         # pixels (square)
+history_frames: 5       # T_h: context frames
+pred_frames: 3          # T_p: future frames to predict
+frameskip: 1            # temporal stride
+normalize_actions: true # subtract mean, divide std
+
+# Maximum demos per task file (null = all available, typically 50 per LIBERO-100 task)
+max_demos_per_task: null
+
+# ── DataLoader ────────────────────────────────────────────────────────────────
+batch_size: 32
+num_workers: 8
+val_fraction: 0.05
+seed: 42
+
+# ── Slot cache (for offline/pre-extracted slot mode) ─────────────────────────
+# After running scripts/extract_slots.py, point to the cache directory.
+slot_cache_dir: null    # e.g. slot_cache/libero100_videosaur
