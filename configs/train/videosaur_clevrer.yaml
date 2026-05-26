@@ -1,0 +1,77 @@
+# configs/train/videosaur_clevrer.yaml
+# VideoSAUR paper-exact settings on CLEVRER (from clevrer_dinov2.yml).
+#
+# Key numbers from the official config:
+#   image_size=196 (14×14=196 patches), slot_dim=128, timesim_weight=0.3,
+#   frame_stride=2 (num_frameskip=2: keep every 2nd frame), batch_size=32
+
+# ── Data ──────────────────────────────────────────────────────────────────────
+data:
+  clevrer_root: null                  # or set CLEVRER_ROOT env var
+  frames_root: null                   # pre-extracted JPEG frames (run scripts/extract_clevrer_frames.py)
+                                      # set to e.g. data/clevrer_frames for fast loading
+  image_size: 196                     # paper: 196 → 14×14=196 patches with patch14
+  clip_len: 6
+  frame_stride: 2                     # paper: num_frameskip=2 → keep every 2nd frame
+  batch_size: 32                      # paper: 32 per GPU
+  num_workers: 8
+  h_flip_prob: 0.5                    # paper: horizontal flip augmentation
+  seed: 42
+
+# ── Model (paper-exact from clevrer_dinov2.yml) ───────────────────────────────
+model:
+  num_slots: 7                        # CLEVRER has up to 6 objects + 1 background
+  slot_dim: 128                       # paper: SLOT_DIM=128
+  dino_model: facebook/dinov2-small   # paper: vit_small_patch14 (FEAT_DIM=384)
+  n_iters: 2                          # paper: 2
+  first_step_n_iters: 3              # paper: 3 (5 total at t=0)
+  predictor_blocks: 1
+  predictor_heads: 4
+  allocator_blocks: 3
+  allocator_heads: 4
+  renderer_dim: 1024
+  renderer_hidden: [1024, 1024]
+  image_size: 196                     # must match data.image_size
+  timesim_weight: 0.3                 # paper: SIM_WEIGHT=0.3
+  timesim_temperature: 0.15          # paper: SIM_TEMP=0.15
+  timesim_threshold: 0.0             # paper: threshold=0.0 (clamp negatives before softmax)
+  diversity_weight: 0.0               # not in paper
+  entropy_weight: 0.0                 # not in paper
+  detach_recurrence: false
+
+# ── Optimizer ─────────────────────────────────────────────────────────────────
+optimizer:
+  name: Adam
+  lr: 1.0e-4                          # paper: BASE_LR=0.0001 (at batch_size=32, no scaling needed)
+  betas: [0.9, 0.999]
+  weight_decay: 0.0
+
+# ── Scheduler ─────────────────────────────────────────────────────────────────
+scheduler:
+  name: exp_decay_with_warmup
+  warmup_steps: 2000                  # paper: 2000
+  decay_steps: 100000                 # paper: max_steps
+  min_lr_ratio: 0.0
+
+# ── Training ──────────────────────────────────────────────────────────────────
+training:
+  max_steps: 100000                   # paper: 100000
+  val_every_n_steps: 1000             # paper: val_check_interval=1000
+  log_every_n_steps: 500
+  save_every_n_steps: 5000
+  viz_every_n_steps: 10000            # paper: visualize_every_n_steps=10000
+  checkpoint_dir: checkpoints/videosaur_clevrer
+  run_dir: outputs/videosaur_clevrer_runs
+  use_amp: true
+  grad_clip: 0.05                     # paper: gradient_clip_val=0.05
+  device: cuda
+  resume_from: null
+
+# ── W&B ───────────────────────────────────────────────────────────────────────
+wandb:
+  enable: false
+  project: robo-videosaur-clevrer
+  entity: null
+  name: null
+
+seed: 42

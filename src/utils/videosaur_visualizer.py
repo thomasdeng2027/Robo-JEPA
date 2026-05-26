@@ -113,8 +113,12 @@ class VideoSAURVisualizer:
         return rgb, pca
 
     def _frames_np(self, frames: torch.Tensor) -> np.ndarray:
-        """frames: (T, 3, H, W) → (T, H, W, 3) float [0,1]"""
-        return frames.cpu().permute(0, 2, 3, 1).numpy()
+        """frames: (T, 3, H, W) → (T, H, W, 3) float [0,1], undoing ImageNet normalization."""
+        t = frames.cpu().float()
+        mean = t.new_tensor([0.485, 0.456, 0.406]).view(1, 3, 1, 1)
+        std  = t.new_tensor([0.229, 0.224, 0.225]).view(1, 3, 1, 1)
+        t = (t * std + mean).clamp(0.0, 1.0)
+        return t.permute(0, 2, 3, 1).numpy()
 
     def _attn_np(self, attn: torch.Tensor) -> np.ndarray:
         """attn: (T, N, P) → numpy"""

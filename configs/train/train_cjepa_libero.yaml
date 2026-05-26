@@ -12,7 +12,7 @@ data:
   pred_frames: 3
   frameskip: 1
   batch_size: 12               # reduced from 32: 224px uses ~3x more VRAM than 128px
-  num_workers: 4
+  num_workers: 1
   val_fraction: 0.05
   seed: 42
   image_size: 224              # DINOv2 patch14 native res: 224px → 16×16=256 patches

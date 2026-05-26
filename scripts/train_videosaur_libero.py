@@ -189,6 +189,8 @@ def train_step(
         "loss":           loss.item(),
         "loss_featrec":   out["loss_featrec"].item(),
         "loss_timesim":   out["loss_timesim"].item(),
+        "loss_diversity": out["loss_diversity"].item(),
+        "loss_entropy":   out["loss_entropy"].item(),
         "lr":             scheduler.get_last_lr()[0],
     }
 
@@ -205,7 +207,7 @@ def val_step(
     use_amp:    bool   = True,
 ) -> dict:
     model.eval()
-    losses, featrec_losses, timesim_losses = [], [], []
+    losses, featrec_losses, timesim_losses, diversity_losses, entropy_losses = [], [], [], [], []
 
     # Pick batch indices spread across val set, deduplicated
     n_avail = min(n_val_batches, len(val_loader))
@@ -223,6 +225,8 @@ def val_step(
         losses.append(out["loss"].item())
         featrec_losses.append(out["loss_featrec"].item())
         timesim_losses.append(out["loss_timesim"].item())
+        diversity_losses.append(out["loss_diversity"].item())
+        entropy_losses.append(out["loss_entropy"].item())
 
         if visualizer is not None and i in viz_indices:
             try:
@@ -240,9 +244,11 @@ def val_step(
 
     model.train()
     return {
-        "val/loss":          float(np.mean(losses)),
-        "val/loss_featrec":  float(np.mean(featrec_losses)),
-        "val/loss_timesim":  float(np.mean(timesim_losses)),
+        "val/loss":           float(np.mean(losses)),
+        "val/loss_featrec":   float(np.mean(featrec_losses)),
+        "val/loss_timesim":   float(np.mean(timesim_losses)),
+        "val/loss_diversity": float(np.mean(diversity_losses)),
+        "val/loss_entropy":   float(np.mean(entropy_losses)),
     }
 
 
@@ -424,6 +430,8 @@ def train(cfg: DictConfig):
                 f"loss={avg['loss']:.4f}  "
                 f"featrec={avg['loss_featrec']:.4f}  "
                 f"timesim={avg['loss_timesim']:.4f}  "
+                f"diversity={avg['loss_diversity']:.4f}  "
+                f"entropy={avg['loss_entropy']:.4f}  "
                 f"lr={avg['lr']:.2e}  "
                 f"{steps_per_sec:.1f} it/s"
             )

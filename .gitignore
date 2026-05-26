@@ -19,7 +19,7 @@ checkpoints/
 
 # NFS temp files
 .nfs*
-
+*.jpg
 # Videos
 *.mp4
 *.avi

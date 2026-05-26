@@ -262,7 +262,12 @@ class LIBERO100Dataset(Dataset):
             H, W = t.shape[-2:]
             if H != self.image_size or W != self.image_size:
                 t = F.interpolate(t, size=(self.image_size, self.image_size),
-                                  mode="bilinear", align_corners=False)
+                                  mode="bicubic", align_corners=False)
+                t = t.clamp(0.0, 1.0)
+            # ImageNet normalization — required for DINOv2 which was pretrained with these stats
+            mean = t.new_tensor([0.485, 0.456, 0.406]).view(1, 3, 1, 1)
+            std  = t.new_tensor([0.229, 0.224, 0.225]).view(1, 3, 1, 1)
+            t = (t - mean) / std
             parts.append(t)
 
         if not parts:
@@ -387,7 +392,8 @@ def make_libero100_dataloaders(
     train_ds, val_ds = random_split(full, [n_train, n_val], generator=gen)
 
     kw = dict(batch_size=batch_size, num_workers=num_workers,
-               pin_memory=True, persistent_workers=num_workers > 0)
+               pin_memory=False, persistent_workers=False,
+               prefetch_factor=2 if num_workers > 0 else None)
     return (
         torch.utils.data.DataLoader(train_ds, shuffle=True, **kw),
         torch.utils.data.DataLoader(val_ds, shuffle=False, **kw),
