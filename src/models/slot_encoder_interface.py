@@ -316,3 +316,137 @@ class PlaceholderSlotEncoder(SlotEncoderBase):
         B, T = frames.shape[:2]
         return torch.randn(B, T, self._num_slots, self._slot_dim,
                            device=frames.device, dtype=frames.dtype)
+
+
+class VideoSAURSlotEncoder(SlotEncoderBase):
+    """
+    Pretrained VideoSAUR world model used as a frozen slot encoder.
+
+    Loads a VideoSAURWorldModel checkpoint and wraps encode_recurrent()
+    so it satisfies the SlotEncoderBase interface: (B, T, 3, H, W) -> (B, T, N, D).
+
+    The model is always kept in eval mode and all parameters are frozen.
+    """
+
+    def __init__(
+        self,
+        checkpoint_path: str,
+        num_slots: int = 7,
+        slot_dim: int = 128,
+        dino_model: str = "facebook/dinov2-small",
+        n_iters: int = 2,
+        first_step_n_iters: int = 3,
+        predictor_blocks: int = 1,
+        predictor_heads: int = 4,
+        allocator_blocks: int = 3,
+        allocator_heads: int = 4,
+        renderer_dim: int = 1024,
+        renderer_hidden: list = None,
+        image_size: int = 196,
+        **kwargs,
+    ):
+        super().__init__()
+        from src.models.videosaur_world_model import VideoSAURWorldModel
+
+        self._num_slots = num_slots
+        self._slot_dim  = slot_dim
+
+        self.model = VideoSAURWorldModel(
+            num_slots=num_slots,
+            slot_dim=slot_dim,
+            dino_model=dino_model,
+            n_iters=n_iters,
+            first_step_n_iters=first_step_n_iters,
+            predictor_blocks=predictor_blocks,
+            predictor_heads=predictor_heads,
+            allocator_blocks=allocator_blocks,
+            allocator_heads=allocator_heads,
+            renderer_dim=renderer_dim,
+            renderer_hidden=renderer_hidden or [1024, 1024],
+            image_size=image_size,
+        )
+
+        ckpt = torch.load(checkpoint_path, map_location="cpu", weights_only=False)
+        # Support three checkpoint formats:
+        #   1. Our own .pt:       {"model": state_dict, ...}
+        #   2. Lightning .ckpt:   {"state_dict": state_dict, ...}
+        #   3. Raw state_dict
+        state_dict = ckpt.get("model", ckpt.get("state_dict", ckpt))
+
+        # Remap Lightning/cjepa checkpoint keys to our VideoSAURWorldModel layout:
+        #   encoder.module.backbone.X  →  dino.X
+        #   processor.module.X         →  processor.X
+        #   decoder.module.X           →  decoder.X
+        if any("encoder.module." in k for k in state_dict):
+            def _remap(k: str) -> str:
+                k = k.replace("encoder.module.backbone.", "dino.")
+                k = k.replace("processor.module.", "processor.")
+                k = k.replace("decoder.module.", "decoder.")
+                return k
+            state_dict = {_remap(k): v for k, v in state_dict.items()}
+
+        # Remap attention keys from older code versions (in_proj_weight → qkv.weight, etc.)
+        state_dict = VideoSAURWorldModel.remap_state_dict(state_dict)
+
+        missing, unexpected = self.model.load_state_dict(state_dict, strict=False)
+        if missing:
+            print(f"[VideoSAURSlotEncoder] {len(missing)} missing keys (decoder renderer — OK for encoding)")
+        if unexpected:
+            print(f"[VideoSAURSlotEncoder] {len(unexpected)} unexpected keys (ignored)")
+        print(f"[VideoSAURSlotEncoder] Loaded checkpoint: {checkpoint_path}")
+
+        for p in self.model.parameters():
+            p.requires_grad_(False)
+        self.model.eval()
+
+    @property
+    def num_slots(self): return self._num_slots
+
+    @property
+    def slot_dim(self): return self._slot_dim
+
+    def train(self, mode: bool = True):
+        """Always stay in eval mode — model is fully frozen."""
+        return super().train(False)
+
+    def forward(self, frames: torch.Tensor) -> torch.Tensor:
+        """frames: (B, T, 3, H, W) -> slots: (B, T, N, D)"""
+        slots, _, _ = self.model.encode_recurrent(frames)
+        return slots
+
+
+def build_slot_encoder(cfg: dict) -> SlotEncoderBase:
+    """Instantiate a slot encoder from a config dict (e.g. from OmegaConf)."""
+    enc_type = cfg.get("type", "dinov2")
+    num_slots = cfg.get("num_slots", 7)
+    slot_dim  = cfg.get("slot_dim", 128)
+
+    if enc_type == "dinov2":
+        return DINOv2SlotEncoder(
+            num_slots=num_slots,
+            slot_dim=slot_dim,
+            dino_model=cfg.get("dino_model", "facebook/dinov2-small"),
+            n_iters=cfg.get("n_iters", 3),
+            freeze_dino=cfg.get("freeze", True),
+            image_size=cfg.get("image_size", 224),
+        )
+    elif enc_type == "videosaur":
+        return VideoSAURSlotEncoder(
+            checkpoint_path=cfg["checkpoint_path"],
+            num_slots=num_slots,
+            slot_dim=slot_dim,
+            dino_model=cfg.get("dino_model", "facebook/dinov2-small"),
+            n_iters=cfg.get("n_iters", 2),
+            first_step_n_iters=cfg.get("first_step_n_iters", 3),
+            predictor_blocks=cfg.get("predictor_blocks", 1),
+            predictor_heads=cfg.get("predictor_heads", 4),
+            allocator_blocks=cfg.get("allocator_blocks", 3),
+            allocator_heads=cfg.get("allocator_heads", 4),
+            renderer_dim=cfg.get("renderer_dim", 1024),
+            renderer_hidden=cfg.get("renderer_hidden", [1024, 1024]),
+            image_size=cfg.get("image_size", 196),
+        )
+    elif enc_type == "placeholder":
+        return PlaceholderSlotEncoder(num_slots=num_slots, slot_dim=slot_dim)
+    else:
+        raise ValueError(f"Unknown slot encoder type: {enc_type!r}. Choose from: dinov2, videosaur, placeholder")

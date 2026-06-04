@@ -1,0 +1,132 @@
+# configs/train/train_cjepa_clevrer.yaml
+# CLEVRER C-JEPA replication — exact hyperparameters from:
+#   cjepa/configs/config_train_causal_clevrer_slot.yaml
+#   cjepa/src/train/train_causalwm_from_clevrer_slot.py
+#
+# CLEVRER dataset: 20k synthetic videos (10k train / 5k val) of colliding 3D objects
+# (cubes, spheres, cylinders) with no robot actions. Used in C-JEPA to test
+# pure visual prediction quality, evaluated via VQA task-match accuracy.
+#
+# Key differences from LIBERO config:
+#   - num_slots: 7 (same count but different objects — colored 3D shapes)
+#   - condition_on_actions: false  (CLEVRER has no robot actions)
+#   - history_frames: 3, pred_frames: 1  (shorter window than LIBERO/push-T)
+#   - frameskip: 5 (25fps × skip5 = 5fps effective)
+#   - depth: 6, heads: 16  (same as push-T, lighter than our LIBERO v4)
+#   - lr: 5e-4, batch_size: 256  (matches cjepa exactly)
+#   - loss_type: mse  (no hungarian; slots are consistent in CLEVRER videos)
+#   - Training uses DDP (multi-GPU) in C-JEPA; single-GPU works fine too
+#
+# Data prerequisites:
+#   1. CLEVRER videos (download from http://clevrer.csail.mit.edu/):
+#        wget http://data.csail.mit.edu/clevrer/videos/train/video_train.zip
+#        wget http://data.csail.mit.edu/clevrer/videos/validation/video_validation.zip
+#      Extract to: data/clevrer/ (see src/data/clevrer_dataset.py for layout)
+#   2. Pre-extract frames (optional but fast):
+#        python scripts/extract_clevrer_frames.py --clevrer_root data/clevrer
+#   3. VideoSAUR checkpoint trained on CLEVRER (7 slots, 224px).
+#        Train with: python scripts/train_videosaur_clevrer.py
+#        Or use C-JEPA's checkpoint if available.
+#        Place at: checkpoints/videosaur_clevrer/step_0100000.pt
+#   4. (Optional) Pre-extract slots for offline training:
+#        python scripts/extract_clevrer_slots.py \
+#            --clevrer_root data/clevrer \
+#            --vs_ckpt checkpoints/videosaur_clevrer/step_0100000.pt \
+#            --out_dir data/clevrer_slots
+#
+# Run (online mode):
+#   python scripts/train_cjepa_libero.py \
+#       --config configs/train/train_cjepa_clevrer.yaml
+#
+# Run (offline mode, faster):
+#   python scripts/train_cjepa_libero.py \
+#       --config configs/train/train_cjepa_clevrer.yaml \
+#       --mode offline \
+#       --slot_cache_dir data/clevrer_slots
+
+defaults:
+  - _self_
+
+# ── Data ──────────────────────────────────────────────────────────────────────
+data:
+  clevrer_root: data/clevrer           # raw video root
+  frames_dir: data/clevrer_frames      # pre-extracted JPEG frames (online mode uses this)
+  slot_cache_dir: data/clevrer_slots.pkl  # pre-extracted slots pkl (offline mode only)
+  history_frames: 3                    # dinowm.history_size = 3
+  pred_frames: 1                       # dinowm.num_preds = 1
+  frameskip: 5                         # matches cjepa config exactly (25fps → 5fps)
+  batch_size: 256                      # matches cjepa config exactly
+  num_workers: 10
+  val_fraction: 0.05                   # cjepa uses separate train/val splits from dataset
+  seed: 42
+  image_size: 196                      # must match slot_encoder.image_size
+
+# ── Slot encoder ──────────────────────────────────────────────────────────────
+slot_encoder:
+  type: videosaur
+  checkpoint_path: .cache/checkpoints/clevrer_videosaur_model.ckpt
+  num_slots: 7                         # CLEVRER: up to 6 objects + background
+  slot_dim: 128
+  dino_model: facebook/dinov2-small
+  n_iters: 2
+  first_step_n_iters: 3
+  predictor_blocks: 1
+  predictor_heads: 4
+  allocator_blocks: 3
+  allocator_heads: 4
+  renderer_dim: 1024
+  renderer_hidden: [1024, 1024]
+  image_size: 196                      # checkpoint was trained on 196×196 (14×14 patches)
+
+# ── Predictor ─────────────────────────────────────────────────────────────────
+predictor:
+  num_slots: 7                         # must match slot_encoder.num_slots
+  slot_dim: 128
+  history_frames: 3
+  pred_frames: 1
+  num_masked_slots: 2                  # M=2 matches cjepa config
+  action_dim: 0                        # CLEVRER has no robot actions
+  condition_on_actions: false          # no action conditioning for pure video prediction
+  loss_type: mse                       # straight MSE; slots are consistent in CLEVRER
+  depth: 6                             # matches cjepa predictor.depth = 6
+  heads: 16                            # matches cjepa predictor.heads = 16
+  dim_head: 64
+  mlp_dim: 2048
+  dropout: 0.1
+  seed: 42
+
+target_encoder:
+  use_ema: true
+  ema_decay: 0.996
+
+# ── Optimizer ─────────────────────────────────────────────────────────────────
+optimizer:
+  name: AdamW
+  lr: 5e-4                             # predictor_lr = 5e-4 in cjepa config
+  weight_decay: 0.0                    # cjepa does not specify weight decay
+  betas: [0.9, 0.999]                  # Adam defaults
+
+scheduler:
+  name: cosine
+  warmup_steps: 2000
+  total_steps: 100000                  # cjepa: max_epochs=100; ~100k steps at B=256
+
+# ── Training ──────────────────────────────────────────────────────────────────
+training:
+  max_steps: 100000
+  val_every_n_steps: 1000
+  log_every_n_steps: 50
+  save_every_n_steps: 5000
+  checkpoint_dir: checkpoints/cjepa_clevrer
+  use_amp: true                        # precision: 16-mixed in cjepa
+  grad_clip: 1.0
+  device: cuda
+
+# ── Logging ───────────────────────────────────────────────────────────────────
+wandb:
+  enable: false
+  project: robo-jepa
+  entity: null
+  name: cjepa-clevrer-replication
+
+seed: 42

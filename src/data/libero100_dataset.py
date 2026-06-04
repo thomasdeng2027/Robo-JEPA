@@ -178,11 +178,14 @@ class LIBERO100Dataset(Dataset):
         if len(self._index) == 0:
             raise ValueError(f"No valid clips found in {demo_files}")
 
-        # Compute action normalization stats
+        # Compute action and proprio normalization stats
         self._action_mean: Optional[torch.Tensor] = None
         self._action_std: Optional[torch.Tensor] = None
+        self._proprio_mean: Optional[torch.Tensor] = None
+        self._proprio_std: Optional[torch.Tensor] = None
         if normalize_actions:
             self._compute_action_stats()
+            self._compute_proprio_stats()
 
     def _index_file(self, path: Path, max_demos: Optional[int]):
         with h5py.File(path, "r") as f:
@@ -237,6 +240,25 @@ class LIBERO100Dataset(Dataset):
         self._action_std = torch.from_numpy(
             all_acts.std(0).clip(1e-6)
         ).float()  # (7,)
+
+    def _compute_proprio_stats(self):
+        """Compute proprio mean/std over all demos."""
+        all_proprios = []
+        seen: set[tuple[str, str]] = set()
+        for path, demo_key, _ in self._index:
+            key = (str(path), demo_key)
+            if key in seen:
+                continue
+            seen.add(key)
+            f = self._get_file(path)
+            obs = f["data"][demo_key]["obs"]
+            parts = [obs[k][:].astype(np.float32) for k in PROPRIO_KEYS if k in obs]
+            if parts:
+                all_proprios.append(np.concatenate(parts, axis=-1))
+        if all_proprios:
+            arr = np.concatenate(all_proprios, axis=0)
+            self._proprio_mean = torch.from_numpy(arr.mean(0)).float()
+            self._proprio_std  = torch.from_numpy(arr.std(0).clip(1e-6)).float()
 
     def __len__(self):
         return len(self._index)
@@ -297,12 +319,22 @@ class LIBERO100Dataset(Dataset):
         # RGB frames  (T, 3, H, W)  float [0,1]
         frames = self._load_frames(obs, frame_ids)
 
-        # Actions (T-1, 7): action[t] takes frame[t] -> frame[t+1]
-        act_ids = frame_ids[:-1]
-        actions_raw = demo["actions"][act_ids].astype(np.float32)
+        # Actions (T-1, frameskip*7): stack all raw actions between consecutive slot frames.
+        # frame_ids[t] to frame_ids[t+1] spans frameskip raw steps; collect all of them.
+        # Matches C-JEPA convention: effective_act_dim = frameskip * action_dim.
+        max_raw = demo["actions"].shape[0]
+        action_chunks = []
+        for t in frame_ids[:-1]:
+            raw_ids = [min(t + k, max_raw - 1) for k in range(self.frameskip)]
+            chunk = demo["actions"][raw_ids].astype(np.float32)  # (frameskip, 7)
+            action_chunks.append(chunk.reshape(-1))              # (frameskip*7,)
+        actions_raw = np.stack(action_chunks, axis=0)            # (T-1, frameskip*7)
         actions = torch.from_numpy(actions_raw)
         if self.normalize_actions and self._action_mean is not None:
-            actions = (actions - self._action_mean) / self._action_std
+            # _action_mean/std are (7,) — tile to (frameskip*7,) for broadcast
+            mean_tiled = self._action_mean.repeat(self.frameskip)
+            std_tiled  = self._action_std.repeat(self.frameskip)
+            actions = (actions - mean_tiled) / std_tiled
 
         # Proprio (T, 9)
         proprio_parts = []
@@ -311,6 +343,8 @@ class LIBERO100Dataset(Dataset):
                 proprio_parts.append(obs[k][frame_ids])
         proprio = (torch.from_numpy(np.concatenate(proprio_parts, axis=-1).astype(np.float32))
                    if proprio_parts else torch.zeros(self.clip_len, 8))
+        if self._proprio_mean is not None:
+            proprio = (proprio - self._proprio_mean) / self._proprio_std
 
         sample = {
             "frames": frames,          # (T, 3, H, W)  float [0,1]

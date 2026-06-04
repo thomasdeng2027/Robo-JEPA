@@ -13,7 +13,7 @@ data:
   image_size: 196                     # paper: 196 → 14×14=196 patches with patch14
   clip_len: 6
   frame_stride: 2                     # paper: num_frameskip=2 → keep every 2nd frame
-  batch_size: 32                      # paper: 32 per GPU
+  batch_size: 32                      # cjepa: BATCH_SIZE_PER_GPU=32
   num_workers: 8
   h_flip_prob: 0.5                    # paper: horizontal flip augmentation
   seed: 42
@@ -42,7 +42,7 @@ model:
 # ── Optimizer ─────────────────────────────────────────────────────────────────
 optimizer:
   name: Adam
-  lr: 1.0e-4                          # paper: BASE_LR=0.0001 (at batch_size=32, no scaling needed)
+  lr: 1.0e-4                          # cjepa: BASE_LR=1e-4 at batch_size=32 (no scaling needed)
   betas: [0.9, 0.999]
   weight_decay: 0.0
 
@@ -60,8 +60,8 @@ training:
   log_every_n_steps: 500
   save_every_n_steps: 5000
   viz_every_n_steps: 10000            # paper: visualize_every_n_steps=10000
-  checkpoint_dir: checkpoints/videosaur_clevrer
-  run_dir: outputs/videosaur_clevrer_runs
+  checkpoint_dir: checkpoints/videosaurv2_clevrer
+  run_dir: outputs/videosaurv2_clevrer_runs
   use_amp: true
   grad_clip: 0.05                     # paper: gradient_clip_val=0.05
   device: cuda

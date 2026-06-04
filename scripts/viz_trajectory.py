@@ -2,7 +2,7 @@
 """
 viz_trajectory.py — Run VideoSAUR on a full demo trajectory and save a GIF.
 
-Usage:
+Usage (LIBERO):
     python scripts/viz_trajectory.py \
         --checkpoint checkpoints/videosaur_libero/step_0100000.pt \
         --cfg configs/train/videosaur_libero.yaml \
@@ -14,6 +14,16 @@ Usage:
     python scripts/viz_trajectory.py \
         --checkpoint checkpoints/videosaur_libero/step_0100000.pt \
         --cfg configs/train/videosaur_libero.yaml
+
+Usage (CLEVRER):
+    python scripts/viz_trajectory.py \
+        --checkpoint checkpoints/videosaurv2_clevrer/step_0100000.pt \
+        --cfg configs/train/videosaur_clevrer.yaml \
+        --clevrer data/clevrer \
+        --frames  data/clevrer_frames \
+        --n_trajs 100 \
+        --split   train \
+        --out     outputs/clevrer_viz/
 """
 
 from __future__ import annotations
@@ -39,8 +49,13 @@ from src.utils.videosaur_visualizer import VideoSAURVisualizer
 
 
 def load_trajectory(hdf5_path: str, demo_key: str, image_size: int,
-                    camera: str = "agentview", max_T: int = 500) -> torch.Tensor:
-    """Load full trajectory frames. Returns (T, 3, H, W) float [0,1]."""
+                    camera: str = "agentview", max_T: int = 500):
+    """Load full trajectory frames.
+
+    Returns:
+        frames_display: (T, 3, H, W) float [0,1]  — for visualization
+        frames_model:   (T, 3, H, W) float, ImageNet-normalized — for model input
+    """
     cam_keys = {
         "agentview": ["agentview_rgb", "agentview_image"],
         "hand":      ["eye_in_hand_rgb", "robot0_eye_in_hand_image"],
@@ -55,12 +70,16 @@ def load_trajectory(hdf5_path: str, demo_key: str, image_size: int,
         raw = obs[cam_key][:T]  # (T, H, W, 3) uint8
 
     raw = raw[:, ::-1].copy()  # flip vertical (OpenGL convention)
-    frames = torch.from_numpy(raw.astype(np.float32) / 255.0).permute(0, 3, 1, 2)
-    H, W = frames.shape[-2:]
+    frames_display = torch.from_numpy(raw.astype(np.float32) / 255.0).permute(0, 3, 1, 2)
+    H, W = frames_display.shape[-2:]
     if H != image_size or W != image_size:
-        frames = F.interpolate(frames, size=(image_size, image_size),
-                               mode="bilinear", align_corners=False)
-    return frames  # (T, 3, H, W)
+        frames_display = F.interpolate(frames_display, size=(image_size, image_size),
+                                       mode="bilinear", align_corners=False)
+    # ImageNet normalization for model input only
+    mean = frames_display.new_tensor([0.485, 0.456, 0.406]).view(1, 3, 1, 1)
+    std  = frames_display.new_tensor([0.229, 0.224, 0.225]).view(1, 3, 1, 1)
+    frames_model = (frames_display - mean) / std
+    return frames_display, frames_model
 
 
 def run_trajectory(model: VideoSAURWorldModel, frames: torch.Tensor,
@@ -118,17 +137,64 @@ def save_trajectory_gif(frames: torch.Tensor, attn: torch.Tensor,
     print(f"Saved → {out_path}  ({T} frames, {fps} fps)")
 
 
+def load_clevrer_frames(
+    video_dir: Path,
+    image_size: int,
+):
+    """Load all frames from a pre-extracted CLEVRER frame directory.
+
+    Returns:
+        frames_display: (T, 3, H, W) float [0,1]
+        frames_model:   (T, 3, H, W) float, ImageNet-normalized
+    """
+    jpegs = sorted(video_dir.glob("frame_*.jpg"))
+    if not jpegs:
+        raise FileNotFoundError(f"No frame_*.jpg found in {video_dir}")
+
+    raw_frames = []
+    for p in jpegs:
+        img = cv2.imread(str(p))
+        if img is not None:
+            raw_frames.append(cv2.cvtColor(img, cv2.COLOR_BGR2RGB))
+
+    if not raw_frames:
+        raise ValueError(f"All frames failed to load in {video_dir}")
+
+    raw = np.stack(raw_frames)  # (T, H, W, 3) uint8
+    frames_display = torch.from_numpy(raw.astype(np.float32) / 255.0).permute(0, 3, 1, 2)
+    H, W = frames_display.shape[-2:]
+    if H != image_size or W != image_size:
+        frames_display = F.interpolate(frames_display, size=(image_size, image_size),
+                                       mode="bilinear", align_corners=False)
+
+    mean = frames_display.new_tensor([0.485, 0.456, 0.406]).view(1, 3, 1, 1)
+    std  = frames_display.new_tensor([0.229, 0.224, 0.225]).view(1, 3, 1, 1)
+    frames_model = (frames_display - mean) / std
+    return frames_display, frames_model
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--checkpoint", default="checkpoints/videosaur_libero/step_0100000.pt")
     p.add_argument("--cfg", default="configs/train/videosaur_libero.yaml")
+    # LIBERO args
     p.add_argument("--hdf5", default=None, help="Path to HDF5 demo file")
     p.add_argument("--demo", default="demo_0", help="Demo key inside HDF5")
     p.add_argument("--camera", default="agentview")
     p.add_argument("--max_T", type=int, default=500)
+    # CLEVRER args
+    p.add_argument("--clevrer", default=None,
+                   help="CLEVRER root dir (mp4 layout). Used for video name discovery.")
+    p.add_argument("--frames", default=None,
+                   help="Pre-extracted CLEVRER frames root (data/clevrer_frames)")
+    p.add_argument("--split", default="train", choices=["train", "val", "test"],
+                   help="CLEVRER split to visualize (default: train)")
+    # Shared args
     p.add_argument("--chunk_size", type=int, default=20)
     p.add_argument("--fps", type=int, default=10)
-    p.add_argument("--out", default=None, help="Output GIF path")
+    p.add_argument("--out", default=None, help="Output GIF path (single demo) or output directory (--n_trajs mode)")
+    p.add_argument("--n_trajs", type=int, default=None,
+                   help="Roll out this many trajectories.")
     args = p.parse_args()
 
     cfg = OmegaConf.load(args.cfg)
@@ -147,31 +213,8 @@ def main():
     model.eval()
     print(f"Model loaded ({model.trainable_parameter_count():,} trainable params)")
 
-    # ── Find demo if not specified ──
-    if args.hdf5 is None:
-        from src.data.libero100_dataset import find_libero100_demos
-        import os
-        libero_root = cfg.data.libero_root or os.environ.get("LIBERO_DATASETS_DIR")
-        demo_files = find_libero100_demos(libero_root)
-        # Pick first file
-        args.hdf5 = str(demo_files[0])
-        print(f"Auto-selected: {args.hdf5}  demo={args.demo}")
-
-    # ── Load trajectory ──
-    print(f"Loading trajectory: {args.hdf5} / {args.demo}")
-    frames = load_trajectory(args.hdf5, args.demo, image_size,
-                             camera=args.camera, max_T=args.max_T)
-    print(f"Trajectory: {frames.shape[0]} frames at {image_size}px")
-
-    # ── Run model ──
-    print("Running model...")
-    with torch.no_grad():
-        attn = run_trajectory(model, frames, device, chunk_size=args.chunk_size)
-    print(f"Attention shape: {attn.shape}")  # (T, N, P)
-
-    # ── Visualize ──
     patch_h = patch_w = image_size // VideoSAURWorldModel.PATCH_SIZE
-    out_dir = Path("outputs/traj_viz")
+    out_dir = Path(args.out) if args.out else Path("outputs/clevrer_viz" if args.clevrer or args.frames else "outputs/traj_viz")
     out_dir.mkdir(parents=True, exist_ok=True)
     viz = VideoSAURVisualizer(
         run_dir=out_dir,
@@ -181,18 +224,82 @@ def main():
         image_size=image_size,
     )
 
-    stem = Path(args.hdf5).stem
-    out_path = args.out or str(out_dir / f"{stem}_{args.demo}.gif")
-    save_trajectory_gif(frames, attn, out_path, viz, fps=args.fps)
+    # ── CLEVRER mode ──
+    if args.clevrer or args.frames:
+        split_subdir = {"train": "video_train", "val": "video_validation", "test": "video_test"}[args.split]
+        frames_split_dir = Path(args.frames) / split_subdir if args.frames else None
 
-    # Also save slot masks for a few frames spread across the trajectory
-    T = frames.shape[0]
-    for t_idx in np.linspace(0, T - 1, 6, dtype=int):
-        viz.save_slot_masks(
-            frames[t_idx].unsqueeze(0).expand(6, -1, -1, -1),  # fake T=6
-            attn[t_idx].unsqueeze(0).expand(6, -1, -1),
-            step=t_idx, tag=f"{stem}_{args.demo}",
-        )
+        if frames_split_dir and frames_split_dir.exists():
+            video_dirs = sorted(p for p in frames_split_dir.iterdir() if p.is_dir())
+        else:
+            raise ValueError(f"Cannot find CLEVRER frames at {frames_split_dir}")
+
+        n = args.n_trajs or len(video_dirs)
+        todo_clevrer = video_dirs[:n]
+        print(f"CLEVRER mode: {len(todo_clevrer)} videos from {frames_split_dir}")
+
+        for i, vdir in enumerate(todo_clevrer):
+            out_path = str(out_dir / f"{vdir.name}.gif")
+            if Path(out_path).exists():
+                print(f"[{i+1}/{len(todo_clevrer)}] Skipping (exists): {out_path}")
+                continue
+
+            print(f"[{i+1}/{len(todo_clevrer)}] {vdir.name}")
+            try:
+                frames_display, frames_model = load_clevrer_frames(vdir, image_size)
+                print(f"  {frames_display.shape[0]} frames")
+
+                with torch.no_grad():
+                    attn = run_trajectory(model, frames_model, device, chunk_size=args.chunk_size)
+
+                save_trajectory_gif(frames_display, attn, out_path, viz, fps=args.fps)
+            except Exception as e:
+                print(f"  [WARN] Failed: {e}")
+        return
+
+    # ── LIBERO mode ──
+    if args.n_trajs is not None:
+        from src.data.libero100_dataset import find_libero100_demos
+        import os
+        libero_root = cfg.data.libero_root or os.environ.get("LIBERO_DATASETS_DIR")
+        demo_files = find_libero100_demos(libero_root)
+        todo = [(str(f), "demo_0") for f in demo_files[:args.n_trajs]]
+        print(f"Rolling out {len(todo)} trajectories → {out_dir}/")
+    else:
+        if args.hdf5 is None:
+            from src.data.libero100_dataset import find_libero100_demos
+            import os
+            libero_root = cfg.data.libero_root or os.environ.get("LIBERO_DATASETS_DIR")
+            demo_files = find_libero100_demos(libero_root)
+            args.hdf5 = str(demo_files[0])
+            print(f"Auto-selected: {args.hdf5}  demo={args.demo}")
+        todo = [(args.hdf5, args.demo)]
+
+    # ── Process each LIBERO trajectory ──
+    for i, (hdf5_path, demo_key) in enumerate(todo):
+        stem = Path(hdf5_path).stem
+        out_path = str(out_dir / f"{stem}_{demo_key}.gif") if args.n_trajs is not None \
+                   else (args.out or str(out_dir / f"{stem}_{demo_key}.gif"))
+
+        # Skip if already done
+        if Path(out_path).exists():
+            print(f"[{i+1}/{len(todo)}] Skipping (exists): {out_path}")
+            continue
+
+        print(f"[{i+1}/{len(todo)}] {stem} / {demo_key}")
+        try:
+            frames_display, frames_model = load_trajectory(
+                hdf5_path, demo_key, image_size,
+                camera=args.camera, max_T=args.max_T,
+            )
+            print(f"  {frames_display.shape[0]} frames")
+
+            with torch.no_grad():
+                attn = run_trajectory(model, frames_model, device, chunk_size=args.chunk_size)
+
+            save_trajectory_gif(frames_display, attn, out_path, viz, fps=args.fps)
+        except Exception as e:
+            print(f"  [WARN] Failed: {e}")
 
 
 if __name__ == "__main__":

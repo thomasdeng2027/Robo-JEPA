@@ -32,6 +32,10 @@ checkpoints/
 *.h5
 *.npy
 *.npz
+*.zip
+*.json
+*.pkl
+*.arrow
 
 # Logs & outputs
 logs/

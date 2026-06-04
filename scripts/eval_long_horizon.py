@@ -50,7 +50,7 @@ def main():
     # ── Model ──
     model = VideoSAURWorldModel.from_config(cfg).to(device)
     ckpt  = torch.load(args.ckpt, map_location="cpu")
-    model.load_state_dict(ckpt["model"])
+    model.load_state_dict(VideoSAURWorldModel.remap_state_dict(ckpt["model"]))
     model.eval()
     print(f"Loaded checkpoint from {args.ckpt} (step {ckpt.get('step', '?')})")
 

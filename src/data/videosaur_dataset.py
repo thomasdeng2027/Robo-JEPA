@@ -71,20 +71,22 @@ class VideoSAURClipDataset(Dataset):
 
     def __init__(
         self,
-        trajectories: list[dict],
-        clip_len:     int  = 6,
-        frame_stride: int  = 1,
-        image_size:   int  = 224,
-        camera:       str  = "agentview",
-        random_clips: bool = True,
-        seed:         int  = 42,
+        trajectories:   list[dict],
+        clip_len:       int  = 6,
+        frame_stride:   int  = 1,
+        image_size:     int  = 224,
+        camera:         str  = "agentview",
+        random_clips:   bool = True,
+        seed:           int  = 42,
+        clips_per_traj: int  = 1,
     ):
-        self.clip_len     = clip_len
-        self.frame_stride = frame_stride
-        self.image_size   = image_size
-        self.camera       = camera
-        self.random_clips = random_clips
-        self._rng         = np.random.default_rng(seed)
+        self.clip_len       = clip_len
+        self.frame_stride   = frame_stride
+        self.image_size     = image_size
+        self.camera         = camera
+        self.random_clips   = random_clips
+        self.clips_per_traj = max(1, clips_per_traj)
+        self._rng           = np.random.default_rng(seed)
 
         # Filter out trajectories too short for even one clip
         min_len = (clip_len - 1) * frame_stride + 1
@@ -165,20 +167,27 @@ class VideoSAURClipDataset(Dataset):
         if H != self.image_size or W != self.image_size:
             t = F.interpolate(
                 t, size=(self.image_size, self.image_size),
-                mode="bilinear", align_corners=False,
+                mode="bicubic", align_corners=False,
             )
+            t = t.clamp(0.0, 1.0)
+
+        # ImageNet normalization — DINOv2 was pretrained with these stats
+        mean = t.new_tensor([0.485, 0.456, 0.406]).view(1, 3, 1, 1)
+        std  = t.new_tensor([0.229, 0.224, 0.225]).view(1, 3, 1, 1)
+        t = (t - mean) / std
+
         return t
 
     # ── Dataset interface ─────────────────────────────────────────────────────
 
     def __len__(self) -> int:
         if self.random_clips:
-            return len(self.trajectories)
+            return len(self.trajectories) * self.clips_per_traj
         return len(self._fixed_index)
 
     def __getitem__(self, idx: int) -> dict:
         if self.random_clips:
-            traj = self.trajectories[idx]
+            traj = self.trajectories[idx % len(self.trajectories)]
             T    = traj["T_frames"]
             min_len = (self.clip_len - 1) * self.frame_stride + 1
             max_start = T - min_len
@@ -214,7 +223,8 @@ class VideoSAURClipDataset(Dataset):
                 pass
 
     def summary(self) -> str:
-        mode = "random" if self.random_clips else f"fixed ({len(self._fixed_index)} clips)"
+        mode = (f"random×{self.clips_per_traj} ({len(self.trajectories) * self.clips_per_traj} clips/epoch)"
+                if self.random_clips else f"fixed ({len(self._fixed_index)} clips)")
         tasks = len({t["task_name"] for t in self.trajectories})
         return (f"VideoSAURClipDataset: {len(self.trajectories)} trajectories | "
                 f"{tasks} tasks | clip_len={self.clip_len} | "
@@ -224,21 +234,22 @@ class VideoSAURClipDataset(Dataset):
 # ── Factory ───────────────────────────────────────────────────────────────────
 
 def make_videosaur_dataloaders(
-    split: dict[str, list[dict]],
-    clip_len:     int   = 6,
-    frame_stride: int   = 1,
-    image_size:   int   = 224,
-    camera:       str   = "agentview",
-    batch_size:   int   = 16,
-    num_workers:  int   = 4,
-    seed:         int   = 42,
+    split:          dict[str, list[dict]],
+    clip_len:       int   = 6,
+    frame_stride:   int   = 1,
+    image_size:     int   = 224,
+    camera:         str   = "agentview",
+    batch_size:     int   = 16,
+    num_workers:    int   = 4,
+    seed:           int   = 42,
+    clips_per_traj: int   = 1,
 ) -> tuple[DataLoader, DataLoader, DataLoader]:
     """
     Build (train, val, test) DataLoaders from a pre-computed trajectory split.
 
     Args:
-        split:  dict from load_or_create_split() — {"train": [...], "val": [...], "test": [...]}
-        ...
+        split:          dict from load_or_create_split() — {"train": [...], "val": [...], "test": [...]}
+        clips_per_traj: how many random clips to sample per trajectory per epoch (train only)
 
     Returns:
         (train_loader, val_loader, test_loader)
@@ -246,6 +257,7 @@ def make_videosaur_dataloaders(
     train_ds = VideoSAURClipDataset(
         split["train"], clip_len=clip_len, frame_stride=frame_stride,
         image_size=image_size, camera=camera, random_clips=True, seed=seed,
+        clips_per_traj=clips_per_traj,
     )
     val_ds = VideoSAURClipDataset(
         split["val"], clip_len=clip_len, frame_stride=frame_stride,

@@ -262,8 +262,9 @@ class LongHorizonEvaluator:
                 continue
             losses_k = []
             for t in range(T - k):
-                slot_t = slots_seq[t].unsqueeze(0).to(self.device)  # (1, N, D)
-                pred, _ = self.model.decoder(slot_t)                 # (1, P, feat_dim)
+                slot_t  = slots_seq[t].unsqueeze(0).to(self.device)   # (1, N, D)
+                dec_out = self.model.decoder(slot_t)
+                pred    = dec_out["reconstruction"][:, :, :feats_seq.shape[-1]]  # (1, P, feat_dim)
                 target  = feats_seq[t + k].unsqueeze(0).to(self.device)  # (1, P, feat_dim)
                 mse = F.mse_loss(pred, target.detach()).item()
                 losses_k.append(mse)
@@ -281,7 +282,7 @@ class LongHorizonEvaluator:
         image_size: int,
         max_T:     int,
     ) -> torch.Tensor:
-        """Load frames from a full trajectory. Returns (T, 3, H, W) float [0,1]."""
+        """Load frames from a full trajectory. Returns (T, 3, H, W) ImageNet-normalized."""
         import torch.nn.functional as F_fn
 
         cam_candidates = _CAM_KEYS.get(camera, [camera])
@@ -300,4 +301,8 @@ class LongHorizonEvaluator:
         if H != image_size or W != image_size:
             t = F_fn.interpolate(t, size=(image_size, image_size),
                                  mode="bilinear", align_corners=False)
+        # ImageNet normalization — must match training
+        mean = t.new_tensor([0.485, 0.456, 0.406]).view(1, 3, 1, 1)
+        std  = t.new_tensor([0.229, 0.224, 0.225]).view(1, 3, 1, 1)
+        t = (t - mean) / std
         return t

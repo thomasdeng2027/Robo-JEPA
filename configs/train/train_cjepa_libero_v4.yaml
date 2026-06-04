@@ -1,0 +1,91 @@
+# configs/train/train_cjepa_libero_v4.yaml
+# V4: hungarian_mse loss, action_dim=28 (stacked), batch_size=48, lr=2e-4, depth=8, bf16
+# Fixes over v3: correct action stacking (28-dim), hungarian_mse for permutation invariance,
+#   larger batch to reduce gradient noise, tighter grad_clip, lower lr.
+# Result: cosine_sim@k1=0.73 at step 20k (vs v3 0.61 at 100k), but model still below
+#   persistence (0.98) and barely uses action signal.
+
+defaults:
+  - _self_
+
+# ── Data ──────────────────────────────────────────────────────────────────────
+data:
+  libero_root: data/libero_100
+  camera: agentview
+  history_frames: 5
+  pred_frames: 3
+  frameskip: 4
+  batch_size: 48
+  num_workers: 1
+  val_fraction: 0.05
+  seed: 42
+  image_size: 196
+
+# ── Model ─────────────────────────────────────────────────────────────────────
+slot_encoder:
+  type: videosaur
+  checkpoint_path: checkpoints/videosaur_libero/step_0100000.pt
+  num_slots: 7
+  slot_dim: 128
+  dino_model: facebook/dinov2-small
+  n_iters: 2
+  first_step_n_iters: 3
+  predictor_blocks: 1
+  predictor_heads: 4
+  allocator_blocks: 3
+  allocator_heads: 4
+  renderer_dim: 1024
+  renderer_hidden: [1024, 1024]
+  image_size: 196
+
+predictor:
+  num_slots: 7
+  slot_dim: 128
+  history_frames: 5
+  pred_frames: 3
+  num_masked_slots: 3
+  action_dim: 28  # frameskip * 7 = 4 * 7
+  condition_on_actions: true
+  loss_type: hungarian_mse
+  depth: 8
+  heads: 8
+  dim_head: 64
+  mlp_dim: 2048
+  dropout: 0.1
+  seed: 42
+
+target_encoder:
+  use_ema: true
+  ema_decay: 0.996
+
+# ── Optimizer ─────────────────────────────────────────────────────────────────
+optimizer:
+  name: AdamW
+  lr: 2e-4
+  weight_decay: 1e-4
+  betas: [0.9, 0.95]
+
+scheduler:
+  name: cosine
+  warmup_steps: 2000
+  total_steps: 100000
+
+# ── Training ──────────────────────────────────────────────────────────────────
+training:
+  max_steps: 100000
+  val_every_n_steps: 1000
+  log_every_n_steps: 50
+  save_every_n_steps: 5000
+  checkpoint_dir: checkpoints/cjepa_libero_v4
+  use_amp: true
+  grad_clip: 0.5
+  device: cuda
+
+# ── Logging ───────────────────────────────────────────────────────────────────
+wandb:
+  enable: false
+  project: robo-jepa
+  entity: null
+  name: null
+
+seed: 42

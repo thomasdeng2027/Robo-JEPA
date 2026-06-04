@@ -1,0 +1,124 @@
+# configs/train/train_cjepa_pusht.yaml
+# Push-T C-JEPA replication — exact hyperparameters from:
+#   cjepa/configs/config_train_causal_pusht_slot.yaml  (AP node variant)
+#   cjepa/src/train/train_causalwm_AP_node_pusht_slot.py
+#
+# Key differences from LIBERO config:
+#   - num_slots: 4 (vs 7 for LIBERO)
+#   - action_dim: 6 = frameskip(3) × raw_action_dim(2)  [x,y position]
+#   - frameskip: 3 (vs 4 for LIBERO)
+#   - depth: 6, heads: 16 (vs depth: 8, heads: 8 for LIBERO)
+#   - lr: 5e-4, batch_size: 256 (matches C-JEPA paper exactly)
+#   - loss_type: mse  (C-JEPA uses use_hungarian_matching: false for Push-T)
+#   - No slot normalization (C-JEPA does not normalize slots)
+#
+# Data prerequisites:
+#   1. Push-T expert dataset (pusht_expert_train).
+#      Original C-JEPA uses pre-extracted slot pickle files:
+#        embedding_dir: slots.pkl
+#        action_dir: pusht_expert_action_meta.pkl
+#        proprio_dir: pusht_expert_proprio_meta.pkl
+#      For online mode, place raw Push-T videos/frames at data/pusht_expert.
+#   2. VideoSAUR checkpoint trained on Push-T (4 slots, 224px).
+#      C-JEPA's checkpoint: ~/.stable_worldmodel/artifacts/oc-checkpoints/oc_ckpt.ckpt
+#      Copy to: checkpoints/videosaur_pusht/oc_ckpt.ckpt
+#
+# Run:
+#   python scripts/train_cjepa_libero.py \
+#       --config configs/train/train_cjepa_pusht.yaml \
+#       --mode offline \
+#       --slot_cache_dir data/pusht_slots   # path to pre-extracted slot cache
+
+defaults:
+  - _self_
+
+# ── Data ──────────────────────────────────────────────────────────────────────
+data:
+  # For offline mode: path to pre-extracted slot cache (from C-JEPA pickle files
+  # or from scripts/rollout_clevrer_slots.py equivalent for push-T).
+  # For online mode: set libero_root to push-T raw data dir and adapt dataset loader.
+  libero_root: data/pusht_expert      # raw data root (online mode)
+  slot_cache_dir: data/pusht_slots    # pre-extracted slots (offline mode, preferred)
+  camera: null                        # push-T uses top-down camera, no name needed
+  history_frames: 5                   # dinowm.history_size = 5
+  pred_frames: 3                      # dinowm.num_preds = 3
+  frameskip: 3                        # matches cjepa config exactly
+  batch_size: 256                     # matches cjepa config exactly
+  num_workers: 10
+  val_fraction: 0.05
+  seed: 42
+  image_size: 224                     # push-T uses 224px (vs 196 for LIBERO)
+
+# ── Slot encoder ──────────────────────────────────────────────────────────────
+slot_encoder:
+  type: videosaur
+  checkpoint_path: checkpoints/videosaur_pusht/oc_ckpt.ckpt
+  num_slots: 4                        # push-T: 4 slots (fewer objects than LIBERO)
+  slot_dim: 128
+  dino_model: vit_small_patch14_dinov2.lvd142m   # matches cjepa config
+  n_iters: 2
+  first_step_n_iters: 3
+  predictor_blocks: 1
+  predictor_heads: 4
+  allocator_blocks: 3
+  allocator_heads: 4
+  renderer_dim: 1024
+  renderer_hidden: [1024, 1024]
+  image_size: 224
+
+# ── Predictor ─────────────────────────────────────────────────────────────────
+predictor:
+  num_slots: 4                        # must match slot_encoder.num_slots
+  slot_dim: 128
+  history_frames: 5
+  pred_frames: 3
+  num_masked_slots: 2                 # M=2 matches cjepa config
+  action_dim: 6   # frameskip(3) × raw_action_dim(2) — stacked 2D position actions
+                  # confirmed in train_causalwm_AP_node_pusht_slot.py line 321:
+                  # effective_act_dim = cfg.frameskip * cfg.dinowm.action_dim
+  condition_on_actions: true          # AP (action+proprio) variant
+  loss_type: mse                      # use_hungarian_matching: false in cjepa config
+  depth: 6                            # matches cjepa predictor.depth = 6
+  heads: 16                           # matches cjepa predictor.heads = 16
+  dim_head: 64
+  mlp_dim: 2048
+  dropout: 0.1
+  seed: 42
+
+target_encoder:
+  use_ema: true
+  ema_decay: 0.996
+
+# ── Optimizer ─────────────────────────────────────────────────────────────────
+# C-JEPA uses separate LRs per component (all 5e-4), no weight decay specified.
+# Using AdamW with minimal weight decay to stay close while using our framework.
+optimizer:
+  name: AdamW
+  lr: 5e-4                            # predictor_lr = proprio_encoder_lr = action_encoder_lr = 5e-4
+  weight_decay: 0.0                   # cjepa does not specify weight decay → use 0
+  betas: [0.9, 0.999]                 # Adam defaults (cjepa uses Adam not AdamW)
+
+scheduler:
+  name: cosine
+  warmup_steps: 2000
+  total_steps: 100000                 # cjepa: max_epochs=100; ~100k steps at B=256
+
+# ── Training ──────────────────────────────────────────────────────────────────
+training:
+  max_steps: 100000
+  val_every_n_steps: 1000
+  log_every_n_steps: 50
+  save_every_n_steps: 5000
+  checkpoint_dir: checkpoints/cjepa_pusht
+  use_amp: true                       # precision: 16-mixed in cjepa
+  grad_clip: 1.0                      # cjepa does not clip predictor gradients
+  device: cuda
+
+# ── Logging ───────────────────────────────────────────────────────────────────
+wandb:
+  enable: false
+  project: robo-jepa
+  entity: null
+  name: cjepa-pusht-replication
+
+seed: 42

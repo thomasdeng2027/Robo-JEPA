@@ -1,0 +1,93 @@
+# configs/train/videosaur_pusht.yaml
+# VideoSAUR settings for Push-T expert videos — matches cjepa pusht_dinov2_hf.yml exactly.
+#
+# Key differences from CLEVRER config:
+#   - num_slots: 4  (push-T: T-block + pusher + 2 background)
+#   - batch_size: 32  (matches cjepa CLEVRER; cjepa pusht was 64)
+#   - lr: 1e-4  (cjepa BASE_LR at batch_size=32)
+#   - timesim_weight: 0.25  (cjepa: SIM_WEIGHT=0.25)
+#   - timesim_temperature: 0.25  (cjepa: SIM_TEMP=0.25)
+#   - image_size: 196  (cjepa: input_size=196, same as CLEVRER)
+#   - frame_stride: 2  (cjepa: num_frameskip=2, same as CLEVRER)
+#   - h_flip_prob: 0.5  (cjepa: h_flip_prob=0.5, same as CLEVRER)
+#
+# Data prerequisites:
+#   Download pusht_expert_train_video and pusht_expert_val_video from Google Drive
+#   link in cjepa/DATASET.md and extract to pusht_root:
+#       pusht_root/pusht_expert_train/videos/0_pixels.mp4 ...
+#       pusht_root/pusht_expert_val/videos/0_pixels.mp4 ...
+#
+# Run:
+#   python scripts/train_videosaur_pusht.py \
+#       --pusht_root ~/.stable_worldmodel \
+#       --cfg configs/train/videosaur_pusht.yaml
+
+# ── Data ──────────────────────────────────────────────────────────────────────
+data:
+  pusht_root: data/pusht               # root containing pusht_expert_{train,val}/videos/
+  generated_dir: data/pusht/pusht_generated  # synthetic random-motion videos (optional)
+  image_size: 196                      # cjepa: input_size=196
+  clip_len: 6                          # frames per training clip
+  frame_stride: 2                      # cjepa: num_frameskip=2
+  batch_size: 32                       # matches cjepa: BATCH_SIZE_PER_GPU=32
+  num_workers: 8
+  h_flip_prob: 0.5                     # cjepa: h_flip_prob=0.5
+  seed: 42
+
+# ── Model ─────────────────────────────────────────────────────────────────────
+model:
+  num_slots: 4                         # push-T: T-block, pusher, ~2 background slots
+  slot_dim: 128                        # cjepa: SLOT_DIM=128
+  dino_model: facebook/dinov2-small    # cjepa: vit_small_patch14_dinov2.lvd142m
+  n_iters: 2
+  first_step_n_iters: 3
+  predictor_blocks: 1
+  predictor_heads: 4
+  allocator_blocks: 3
+  allocator_heads: 4
+  renderer_dim: 1024
+  renderer_hidden: [1024, 1024]
+  image_size: 196                      # must match data.image_size
+  timesim_weight: 0.25                 # cjepa: SIM_WEIGHT=0.25
+  timesim_temperature: 0.25            # cjepa: SIM_TEMP=0.25
+  timesim_threshold: 0.0
+  diversity_weight: 0.0
+  entropy_weight: 0.0
+  detach_recurrence: false
+
+# ── Optimizer ─────────────────────────────────────────────────────────────────
+optimizer:
+  name: Adam
+  lr: 1.0e-4                           # cjepa: BASE_LR=1e-4 at batch_size=32
+  betas: [0.9, 0.999]
+  weight_decay: 0.0
+
+# ── Scheduler ─────────────────────────────────────────────────────────────────
+scheduler:
+  name: exp_decay_with_warmup
+  warmup_steps: 2000
+  decay_steps: 100000
+  min_lr_ratio: 0.0
+
+# ── Training ──────────────────────────────────────────────────────────────────
+training:
+  max_steps: 100000
+  val_every_n_steps: 1000
+  log_every_n_steps: 500
+  save_every_n_steps: 5000
+  viz_every_n_steps: 10000
+  checkpoint_dir: checkpoints/videosaur_pusht
+  run_dir: outputs/videosaur_pusht_runs
+  use_amp: true
+  grad_clip: 0.05                      # C-JEPA: gradient_clip_val=0.05
+  device: cuda
+  resume_from: null
+
+# ── W&B ───────────────────────────────────────────────────────────────────────
+wandb:
+  enable: false
+  project: robo-videosaur-pusht
+  entity: null
+  name: null
+
+seed: 42

@@ -94,6 +94,7 @@ class VideoSAURWorldModel(nn.Module):
         predictor_heads:     int       = 4,
         allocator_blocks:    int       = 3,
         allocator_heads:     int       = 4,
+        attn_scale_exp:      float     = -0.5,
         renderer_dim:        int       = 1024,
         renderer_hidden:     list[int] = None,
         image_size:          int       = 196,
@@ -112,7 +113,10 @@ class VideoSAURWorldModel(nn.Module):
         self.num_slots           = num_slots
         self.slot_dim            = slot_dim
         self.feat_dim            = feat_dim
+        self.patch_h             = patch_h
+        self.patch_w             = patch_w
         self.num_patches         = patch_h * patch_w
+        self.pred_offsets        = [1, 2, 4]
         self.timesim_weight      = timesim_weight
         self.timesim_temperature = timesim_temperature
         self.timesim_threshold   = timesim_threshold
@@ -163,6 +167,7 @@ class VideoSAURWorldModel(nn.Module):
             dim=slot_dim,
             n_blocks=predictor_blocks,
             n_heads=predictor_heads,
+            scale_exp=attn_scale_exp,
         )
 
         # ── LatentProcessor: ties corrector + predictor (matches video.py) ────
@@ -183,6 +188,7 @@ class VideoSAURWorldModel(nn.Module):
             allocator_heads=allocator_heads,
             renderer_hidden=renderer_hidden,
             renderer_dim=renderer_dim,
+            attn_scale_exp=attn_scale_exp,
         )
 
     # ── Feature extraction ────────────────────────────────────────────────────
@@ -279,6 +285,50 @@ class VideoSAURWorldModel(nn.Module):
             "patch_feats":    patch_feats,
         }
 
+    # ── Recurrent encoding (no loss, for evaluation) ─────────────────────────
+
+    @torch.no_grad()
+    def encode_recurrent(
+        self,
+        frames:     torch.Tensor,
+        prev_slots: Optional[torch.Tensor] = None,
+    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+        """
+        Encode frames recurrently without computing losses.
+
+        Args:
+            frames:     (B, T, 3, H, W)
+            prev_slots: (B, N, D) or None
+
+        Returns:
+            slots:       (B, T, N, D)
+            attn:        (B, T, N, P)
+            patch_feats: (B, T, P, feat_dim)
+        """
+        B, T = frames.shape[:2]
+
+        flat = rearrange(frames, "b t c h w -> (b t) c h w")
+        patch_feats_flat, _ = self._extract_dino_features(flat)
+        patch_feats = rearrange(patch_feats_flat, "(b t) p d -> b t p d", b=B, t=T)
+
+        proj_flat  = self.proj(patch_feats_flat)
+        proj_feats = rearrange(proj_flat, "(b t) p d -> b t p d", b=B, t=T)
+
+        current_state = prev_slots if prev_slots is not None else self.initializer(B)
+
+        slots_list, attn_list = [], []
+        for t in range(T):
+            updated_state, predicted_state, attn = self.latent_processor(
+                current_state, proj_feats[:, t], t
+            )
+            slots_list.append(updated_state)
+            attn_list.append(attn)
+            current_state = predicted_state.detach()
+
+        slots_seq = torch.stack(slots_list, dim=1)  # (B, T, N, D)
+        attn_seq  = torch.stack(attn_list,  dim=1)  # (B, T, N, P)
+        return slots_seq, attn_seq, patch_feats
+
     # ── Loss ─────────────────────────────────────────────────────────────────
 
     def _compute_loss(
@@ -311,8 +361,14 @@ class VideoSAURWorldModel(nn.Module):
             sim_targets = torch.einsum("btpd,btqd->btpq", kf_t, kf_tp1)  # (B, T-1, P, P)
 
             # Paper: threshold=0.0 → negatives become -inf (max dissimilarity for softmax)
-            sim_targets[sim_targets < self.timesim_threshold] = float("-inf")
-            sim_targets = (sim_targets / self.timesim_temperature).softmax(dim=-1).detach()
+            padding_value = float("-inf")
+            sim_targets[sim_targets < self.timesim_threshold] = padding_value
+            sim_targets = sim_targets / self.timesim_temperature
+            # NaN guard (matches cjepa FeatureSimilarity): if ALL similarities in a row
+            # are -inf, softmax would produce NaN. Set such rows to 0 → uniform dist.
+            all_pad = (sim_targets == padding_value).all(dim=-1, keepdim=True)
+            sim_targets[all_pad.expand_as(sim_targets)] = 0.0
+            sim_targets = sim_targets.softmax(dim=-1).detach()
 
             BT1P = B * (T - 1) * num_patches
             logits_flat  = sim_logits.reshape(BT1P, num_patches)
@@ -360,6 +416,46 @@ class VideoSAURWorldModel(nn.Module):
     def total_parameter_count(self) -> int:
         return sum(p.numel() for p in self.parameters())
 
+    @staticmethod
+    def remap_state_dict(state_dict: dict) -> dict:
+        """Remap checkpoint keys from older code versions to the current layout.
+
+        Two legacy schemas are handled:
+
+        v1 (nn.MultiheadAttention, slot_mixer_decoder_v1.py):
+            *.attn.in_proj_weight  →  *.attn.qkv.weight
+            *.attn.in_proj_bias    →  *.attn.qkv.bias
+            (out_proj keys already match; no other keys differ)
+
+        v_intermediate (bare qkv on _TransformerBlock, no _Attention wrapper):
+            *.blocks.N.qkv.weight     →  *.blocks.N.attn.qkv.weight
+            *.blocks.N.qkv.bias       →  *.blocks.N.attn.qkv.bias
+            *.blocks.N.out_proj.weight →  *.blocks.N.attn.out_proj.weight
+            *.blocks.N.out_proj.bias   →  *.blocks.N.attn.out_proj.bias
+
+        The conversion is numerically exact:
+            nn.MultiheadAttention stores in_proj_weight as (3D, D) with Q/K/V rows
+            concatenated in that order — identical to nn.Linear(D, 3D).weight layout.
+        """
+        remapped = {}
+        for k, v in state_dict.items():
+            # v1: fused in_proj → qkv rename (out_proj path is unchanged)
+            if k.endswith(".attn.in_proj_weight"):
+                k = k[:-len(".attn.in_proj_weight")] + ".attn.qkv.weight"
+            elif k.endswith(".attn.in_proj_bias"):
+                k = k[:-len(".attn.in_proj_bias")] + ".attn.qkv.bias"
+            # v_intermediate: bare qkv/out_proj on block → nest under attn.
+            elif ".qkv.weight" in k and ".attn.qkv.weight" not in k:
+                k = k.replace(".qkv.weight", ".attn.qkv.weight")
+            elif ".qkv.bias" in k and ".attn.qkv.bias" not in k:
+                k = k.replace(".qkv.bias", ".attn.qkv.bias")
+            elif ".out_proj.weight" in k and ".attn.out_proj.weight" not in k:
+                k = k.replace(".out_proj.weight", ".attn.out_proj.weight")
+            elif ".out_proj.bias" in k and ".attn.out_proj.bias" not in k:
+                k = k.replace(".out_proj.bias", ".attn.out_proj.bias")
+            remapped[k] = v
+        return remapped
+
     @classmethod
     def from_config(cls, cfg) -> "VideoSAURWorldModel":
         if hasattr(cfg, "_metadata"):
@@ -377,6 +473,7 @@ class VideoSAURWorldModel(nn.Module):
             predictor_heads     = m.get("predictor_heads",     4),
             allocator_blocks    = m.get("allocator_blocks",    3),
             allocator_heads     = m.get("allocator_heads",     4),
+            attn_scale_exp      = m.get("attn_scale_exp",      -0.5),
             renderer_dim        = m.get("renderer_dim",        1024),
             renderer_hidden     = m.get("renderer_hidden",     [1024, 1024]),
             image_size          = m.get("image_size",          196),

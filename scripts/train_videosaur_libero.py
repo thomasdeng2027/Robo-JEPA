@@ -331,13 +331,14 @@ def train(cfg: DictConfig):
 
     train_loader, val_loader, test_loader = make_videosaur_dataloaders(
         split,
-        clip_len     = cfg.data.clip_len,
-        frame_stride = cfg.data.frame_stride,
-        image_size   = cfg.data.image_size,
-        camera       = cfg.data.camera,
-        batch_size   = cfg.data.batch_size,
-        num_workers  = cfg.data.num_workers,
-        seed         = cfg.data.seed,
+        clip_len       = cfg.data.clip_len,
+        frame_stride   = cfg.data.frame_stride,
+        image_size     = cfg.data.image_size,
+        camera         = cfg.data.camera,
+        batch_size     = cfg.data.batch_size,
+        num_workers    = cfg.data.num_workers,
+        seed           = cfg.data.seed,
+        clips_per_traj = cfg.data.get("clips_per_traj", 1),
     )
 
     # ── Model ──

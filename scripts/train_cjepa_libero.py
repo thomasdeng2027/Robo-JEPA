@@ -26,9 +26,11 @@ from __future__ import annotations
 
 import argparse
 import copy
+import csv
 import sys
 import time
 from pathlib import Path
+from typing import Optional
 
 import torch
 import torch.nn as nn
@@ -68,38 +70,87 @@ class EMAEncoder(nn.Module):
 
 # ── Training step ─────────────────────────────────────────────────────────────
 
-def online_step(
+def encode_slots_fp32(
     batch: dict,
     slot_encoder: nn.Module,
     ema: EMAEncoder,
-    predictor: RoboJEPAPredictor,
     device: str,
     history_frames: int,
-) -> dict:
+) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
     """
-    One training step using raw frames (online slot extraction).
+    Encode slots in fp32 (slot encoder contains GRU; bf16 not supported).
 
-    frames: (B, T_total, 3, H, W)
-    actions: (B, T_total-1, 7)
+    IMPORTANT: encodes the FULL window in a single forward pass so context and
+    target slots share the same slot-to-object assignment (same RandomInit sample,
+    same SA convergence path).  Splitting into two separate calls risks different
+    slot orderings, making index-wise MSE train on mismatched slot pairs.
+
+    Returns: context_slots (B, T_h, N, D), target_slots (B, T_total, N, D),
+             context_actions (B, T_h, A)
     """
     frames  = batch["frames"].to(device)   # (B, T_total, 3, H, W)
-    actions = batch["actions"].to(device)  # (B, T_total-1, 7)
-    B, T_total = frames.shape[:2]
+    actions = batch["actions"].to(device)  # (B, T_total-1, A)
 
-    # Online encoder → context slots
-    context_frames = frames[:, :history_frames]         # (B, T_h, 3, H, W)
-    context_slots  = slot_encoder(context_frames)       # (B, T_h, N, D)
+    # Single recurrent encoding for full window — consistent slot ordering
+    all_slots       = slot_encoder(frames)           # (B, T_total, N, D) — fp32
+    context_slots   = all_slots[:, :history_frames]  # (B, T_h, N, D)
+    target_slots    = all_slots                       # (B, T_total, N, D)
+    context_actions = actions[:, :history_frames]     # (B, T_h, A)
+    return context_slots, target_slots, context_actions, batch
 
-    # EMA target encoder → target slots for all T frames
-    target_slots = ema.encode_target(frames)             # (B, T_total, N, D)
 
-    # Predictor training step
-    context_actions = actions[:, :history_frames - 1]   # (B, T_h-1, 7)
+def normalize_slots(slots: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+    """
+    L2-normalize slots to unit vectors and return the mean norm for rescaling.
+
+    VideoSAUR slots have L2 norm ≈ 6.  Passing raw slots to the predictor means
+    the model must also learn to reproduce the correct magnitude, making training
+    harder.  Normalizing to unit vectors lets the predictor focus purely on
+    slot *directions* — which is exactly what cosine-sim eval measures.
+
+    Args:
+        slots: (..., D) — any shape ending in the slot dimension
+    Returns:
+        normed:    same shape, each slot vector is unit-length
+        mean_norm: scalar — average norm across all slots (use to rescale at inference)
+    """
+    norms = slots.norm(dim=-1, keepdim=True).clamp(min=1e-6)
+    mean_norm = norms.mean().detach()
+    return slots / norms, mean_norm
+
+
+def online_step(
+    context_slots: torch.Tensor,
+    target_slots: torch.Tensor,
+    context_actions: torch.Tensor,
+    predictor: RoboJEPAPredictor,
+    context_proprio: Optional[torch.Tensor] = None,
+) -> dict:
+    """
+    Predictor forward+loss given pre-encoded slots (already on device, fp32).
+    Run this inside the autocast context for bf16 mixed precision.
+    """
+    context_slots, _ = normalize_slots(context_slots)
+    target_slots, _  = normalize_slots(target_slots)
     loss, info = predictor.training_step(
         slots=context_slots,
         target_slots=target_slots,
         actions=context_actions,
+        proprio=context_proprio,
     )
+
+    # In-training cosine sim diagnostic (cheap, no extra forward pass).
+    # Measures directional alignment between training targets and context slots
+    # (persistence baseline) so we can track whether the predictor is improving
+    # beyond simply copying context.
+    with torch.no_grad():
+        T_h = context_slots.shape[1]
+        last_ctx = context_slots[:, -1]                    # (B, N, D) unit-norm
+        fut_tgt  = target_slots[:, T_h:].mean(dim=1)      # (B, N, D) averaged future
+        # Per-slot cosine sim between persistence and future target
+        persistence_sim = (last_ctx * fut_tgt).sum(-1).mean().item()
+        info["persistence_cosine"] = torch.tensor(persistence_sim)
+
     return {"loss": loss, **info}
 
 
@@ -117,15 +168,21 @@ def offline_step(
     """
     slots   = batch["slots"].to(device)    # (B, T_total, N, D)
     actions = batch["actions"].to(device)  # (B, T_total-1, 7)
+    proprio = batch["proprio"].to(device) if "proprio" in batch else None  # (B, T_total, P)
 
-    context_slots   = slots[:, :history_frames]          # (B, T_h, N, D)
-    target_slots    = slots                              # (B, T_total, N, D)
-    context_actions = actions[:, :history_frames - 1]   # (B, T_h-1, 7)
+    context_slots   = slots[:, :history_frames]
+    target_slots    = slots
+    context_actions = actions[:, :history_frames]
+    context_proprio = proprio[:, :history_frames] if proprio is not None else None
+
+    context_slots, _ = normalize_slots(context_slots)
+    target_slots, _  = normalize_slots(target_slots)
 
     loss, info = predictor.training_step(
         slots=context_slots,
         target_slots=target_slots,
         actions=context_actions,
+        proprio=context_proprio,
     )
     return {"loss": loss, **info}
 
@@ -169,8 +226,9 @@ def run_dummy():
     print("Dummy step OK.")
 
 
-def train(cfg_path: str, mode: str, slot_cache_dir: str | None, resume_from: str | None = None):
-    cfg = OmegaConf.load(cfg_path)
+def train(cfg_path: str, mode: str, slot_cache_dir: str | None, resume_from: str | None = None,
+          cfg_override=None):
+    cfg = cfg_override if cfg_override is not None else OmegaConf.load(cfg_path)
     device = cfg.training.get("device", "cuda" if torch.cuda.is_available() else "cpu")
     print(f"Device: {device}")
 
@@ -184,7 +242,9 @@ def train(cfg_path: str, mode: str, slot_cache_dir: str | None, resume_from: str
     opt = build_optimizer(predictor, cfg)
     total_steps = cfg.training.max_steps
     scheduler = build_scheduler(opt, cfg, total_steps)
-    scaler = torch.cuda.amp.GradScaler(enabled=cfg.training.get("use_amp", True) and device == "cuda")
+    # Use bfloat16 for AMP — same exponent range as fp32 (no overflow), no GradScaler needed.
+    amp_dtype = torch.bfloat16
+    scaler = torch.cuda.amp.GradScaler(enabled=False)  # bf16 doesn't need loss scaling
 
     # ── DataLoaders ───────────────────────────────────────────────────────
     from src.data.libero100_dataset import find_libero100_demos, make_libero100_dataloaders
@@ -240,9 +300,46 @@ def train(cfg_path: str, mode: str, slot_cache_dir: str | None, resume_from: str
             config=OmegaConf.to_container(cfg, resolve=True),
         )
 
-    # ── Checkpointing ─────────────────────────────────────────────────────
+    # ── Checkpointing & loss log ──────────────────────────────────────────
     ckpt_dir = Path(cfg.training.checkpoint_dir)
     ckpt_dir.mkdir(parents=True, exist_ok=True)
+
+    log_csv = ckpt_dir / "loss_log.csv"
+    _csv_file = open(log_csv, "a", newline="")
+    _csv_writer = csv.writer(_csv_file)
+    if log_csv.stat().st_size == 0:
+        _csv_writer.writerow(["step", "train_loss", "future_loss", "hist_loss", "val_loss", "lr", "persistence_cosine"])
+
+    def _log_row(step, train_loss=None, future_loss=None, hist_loss=None, val_loss=None, lr=None, persistence_cosine=None):
+        _csv_writer.writerow([step, train_loss, future_loss, hist_loss, val_loss, lr, persistence_cosine])
+        _csv_file.flush()
+
+    def _plot_loss():
+        import matplotlib
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+        steps, train_losses, val_steps, val_losses = [], [], [], []
+        with open(log_csv) as f:
+            for row in csv.DictReader(f):
+                s = int(row["step"])
+                if row["train_loss"]:
+                    steps.append(s)
+                    train_losses.append(float(row["train_loss"]))
+                if row["val_loss"]:
+                    val_steps.append(s)
+                    val_losses.append(float(row["val_loss"]))
+        fig, ax = plt.subplots(figsize=(10, 4))
+        ax.plot(steps, train_losses, alpha=0.6, linewidth=0.8, label="train")
+        if val_losses:
+            ax.plot(val_steps, val_losses, "o-", linewidth=1.5, markersize=4, label="val")
+        ax.set_xlabel("step")
+        ax.set_ylabel("MSE loss")
+        ax.set_title("C-JEPA training loss")
+        ax.legend()
+        ax.grid(True, alpha=0.3)
+        fig.tight_layout()
+        fig.savefig(ckpt_dir / "loss_curve.png", dpi=120)
+        plt.close(fig)
 
     def save_checkpoint(step):
         ckpt = {
@@ -276,6 +373,7 @@ def train(cfg_path: str, mode: str, slot_cache_dir: str | None, resume_from: str
     save_every = cfg.training.get("save_every_n_steps", 5000)
     grad_clip  = cfg.training.get("grad_clip", 1.0)
     use_amp    = cfg.training.get("use_amp", True) and device == "cuda"
+    _autocast_dtype = torch.bfloat16 if use_amp else torch.float32
 
     t0 = time.time()
     predictor.train()
@@ -286,14 +384,29 @@ def train(cfg_path: str, mode: str, slot_cache_dir: str | None, resume_from: str
                 break
 
             opt.zero_grad()
-            with torch.cuda.amp.autocast(enabled=use_amp):
+            # Slot encoding always in fp32 (GRU doesn't support bf16)
+            if mode == "online":
+                with torch.no_grad():
+                    ctx_slots, tgt_slots, ctx_actions, batch = encode_slots_fp32(
+                        batch, slot_encoder, ema, device, history_frames
+                    )
+                    ctx_proprio = (batch["proprio"][:, :history_frames].to(device)
+                                   if "proprio" in batch else None)
+                ema.update()
+            # Predictor forward in bf16
+            with torch.cuda.amp.autocast(enabled=use_amp, dtype=_autocast_dtype):
                 if mode == "offline":
                     info = offline_step(batch, predictor, device, history_frames)
                 else:
-                    info = online_step(batch, slot_encoder, ema, predictor, device, history_frames)
-                    ema.update()
+                    info = online_step(ctx_slots, tgt_slots, ctx_actions, predictor,
+                                       context_proprio=ctx_proprio)
 
             loss = info["loss"]
+            if not torch.isfinite(loss):
+                print(f"WARNING: non-finite loss ({loss.item()}) at step {step}, skipping batch")
+                opt.zero_grad()
+                step += 1
+                continue
             scaler.scale(loss).backward()
             scaler.unscale_(opt)
             nn.utils.clip_grad_norm_(predictor.parameters(), grad_clip)
@@ -306,10 +419,17 @@ def train(cfg_path: str, mode: str, slot_cache_dir: str | None, resume_from: str
             if step % log_every == 0:
                 lr = scheduler.get_last_lr()[0]
                 elapsed = time.time() - t0
+                persist_cos = info.get("persistence_cosine", float("nan"))
+                persist_cos = persist_cos.item() if hasattr(persist_cos, "item") else persist_cos
                 print(f"step={step:6d}  loss={loss.item():.4f}  "
                       f"future={info['future_loss'].item():.4f}  "
                       f"hist={info['history_loss'].item():.4f}  "
+                      f"persist_cos={persist_cos:.3f}  "
                       f"lr={lr:.2e}  t={elapsed:.0f}s")
+                _log_row(step, train_loss=loss.item(),
+                         future_loss=info["future_loss"].item(),
+                         hist_loss=info["history_loss"].item(), lr=lr,
+                         persistence_cosine=persist_cos)
                 if use_wandb:
                     import wandb
                     wandb.log({"loss": loss.item(), "lr": lr,
@@ -320,17 +440,25 @@ def train(cfg_path: str, mode: str, slot_cache_dir: str | None, resume_from: str
                 val_losses = []
                 with torch.no_grad():
                     for vbatch in val_loader:
-                        with torch.cuda.amp.autocast(enabled=use_amp):
+                        if mode == "online":
+                            vctx, vtgt, vact, vbatch = encode_slots_fp32(
+                                vbatch, slot_encoder, ema, device, history_frames
+                            )
+                            vproprio = (vbatch["proprio"][:, :history_frames].to(device)
+                                       if "proprio" in vbatch else None)
+                        with torch.cuda.amp.autocast(enabled=use_amp, dtype=_autocast_dtype):
                             if mode == "offline":
                                 vi = offline_step(vbatch, predictor, device, history_frames)
                             else:
-                                vi = online_step(vbatch, slot_encoder, ema,
-                                                 predictor, device, history_frames)
+                                vi = online_step(vctx, vtgt, vact, predictor,
+                                                 context_proprio=vproprio)
                         val_losses.append(vi["loss"].item())
                         if len(val_losses) >= 50:
                             break
                 val_loss = sum(val_losses) / len(val_losses)
                 print(f"  [val] step={step}  val_loss={val_loss:.4f}")
+                _log_row(step, val_loss=val_loss)
+                _plot_loss()
                 if use_wandb:
                     import wandb
                     wandb.log({"val_loss": val_loss}, step=step)
@@ -354,6 +482,8 @@ def main():
                    help="Path to pre-extracted slot cache (required for offline mode)")
     p.add_argument("--resume", default=None,
                    help="Path to a checkpoint .pt file to resume training from")
+    p.add_argument("--checkpoint_dir", default=None,
+                   help="Override training.checkpoint_dir from config")
     p.add_argument("--dummy", action="store_true",
                    help="Run a dummy forward pass and exit (no data required)")
     args = p.parse_args()
@@ -362,7 +492,12 @@ def main():
         run_dummy()
         return
 
-    train(args.config, args.mode, args.slot_cache_dir, resume_from=args.resume)
+    cfg = OmegaConf.load(args.config)
+    if args.checkpoint_dir:
+        cfg.training.checkpoint_dir = args.checkpoint_dir
+
+    train(args.config, args.mode, args.slot_cache_dir, resume_from=args.resume,
+          cfg_override=cfg)
 
 
 if __name__ == "__main__":
