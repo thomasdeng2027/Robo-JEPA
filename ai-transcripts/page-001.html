@@ -1,0 +1,3087 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Claude Code transcript - page 1</title>
+    <style>
+:root { --bg-color: #f5f5f5; --card-bg: #ffffff; --user-bg: #e3f2fd; --user-border: #1976d2; --assistant-bg: #f5f5f5; --assistant-border: #9e9e9e; --thinking-bg: #fff8e1; --thinking-border: #ffc107; --thinking-text: #666; --tool-bg: #f3e5f5; --tool-border: #9c27b0; --tool-result-bg: #e8f5e9; --tool-error-bg: #ffebee; --text-color: #212121; --text-muted: #757575; --code-bg: #263238; --code-text: #aed581; }
+* { box-sizing: border-box; }
+body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: var(--bg-color); color: var(--text-color); margin: 0; padding: 16px; line-height: 1.6; }
+.container { max-width: 800px; margin: 0 auto; }
+h1 { font-size: 1.5rem; margin-bottom: 24px; padding-bottom: 8px; border-bottom: 2px solid var(--user-border); }
+.header-row { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; border-bottom: 2px solid var(--user-border); padding-bottom: 8px; margin-bottom: 24px; }
+.header-row h1 { border-bottom: none; padding-bottom: 0; margin-bottom: 0; flex: 1; min-width: 200px; }
+.message { margin-bottom: 16px; border-radius: 12px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+.message.user { background: var(--user-bg); border-left: 4px solid var(--user-border); }
+.message.assistant { background: var(--card-bg); border-left: 4px solid var(--assistant-border); }
+.message.tool-reply { background: #fff8e1; border-left: 4px solid #ff9800; }
+.tool-reply .role-label { color: #e65100; }
+.tool-reply .tool-result { background: transparent; padding: 0; margin: 0; }
+.tool-reply .tool-result .truncatable.truncated::after { background: linear-gradient(to bottom, transparent, #fff8e1); }
+.message-header { display: flex; justify-content: space-between; align-items: center; padding: 8px 16px; background: rgba(0,0,0,0.03); font-size: 0.85rem; }
+.role-label { font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; }
+.user .role-label { color: var(--user-border); }
+time { color: var(--text-muted); font-size: 0.8rem; }
+.timestamp-link { color: inherit; text-decoration: none; }
+.timestamp-link:hover { text-decoration: underline; }
+.message:target { animation: highlight 2s ease-out; }
+@keyframes highlight { 0% { background-color: rgba(25, 118, 210, 0.2); } 100% { background-color: transparent; } }
+.message-content { padding: 16px; }
+.message-content p { margin: 0 0 12px 0; }
+.message-content p:last-child { margin-bottom: 0; }
+.thinking { background: var(--thinking-bg); border: 1px solid var(--thinking-border); border-radius: 8px; padding: 12px; margin: 12px 0; font-size: 0.9rem; color: var(--thinking-text); }
+.thinking-label { font-size: 0.75rem; font-weight: 600; text-transform: uppercase; color: #f57c00; margin-bottom: 8px; }
+.thinking p { margin: 8px 0; }
+.assistant-text { margin: 8px 0; }
+.tool-use { background: var(--tool-bg); border: 1px solid var(--tool-border); border-radius: 8px; padding: 12px; margin: 12px 0; }
+.tool-header { font-weight: 600; color: var(--tool-border); margin-bottom: 8px; display: flex; align-items: center; gap: 8px; }
+.tool-icon { font-size: 1.1rem; }
+.tool-description { font-size: 0.9rem; color: var(--text-muted); margin-bottom: 8px; font-style: italic; }
+.tool-result { background: var(--tool-result-bg); border-radius: 8px; padding: 12px; margin: 12px 0; }
+.tool-result.tool-error { background: var(--tool-error-bg); }
+.file-tool { border-radius: 8px; padding: 12px; margin: 12px 0; }
+.write-tool { background: linear-gradient(135deg, #e3f2fd 0%, #e8f5e9 100%); border: 1px solid #4caf50; }
+.edit-tool { background: linear-gradient(135deg, #fff3e0 0%, #fce4ec 100%); border: 1px solid #ff9800; }
+.file-tool-header { font-weight: 600; margin-bottom: 4px; display: flex; align-items: center; gap: 8px; font-size: 0.95rem; }
+.write-header { color: #2e7d32; }
+.edit-header { color: #e65100; }
+.file-tool-icon { font-size: 1rem; }
+.file-tool-path { font-family: monospace; background: rgba(0,0,0,0.08); padding: 2px 8px; border-radius: 4px; }
+.file-tool-fullpath { font-family: monospace; font-size: 0.8rem; color: var(--text-muted); margin-bottom: 8px; word-break: break-all; }
+.file-content { margin: 0; }
+.edit-section { display: flex; margin: 4px 0; border-radius: 4px; overflow: hidden; }
+.edit-label { padding: 8px 12px; font-weight: bold; font-family: monospace; display: flex; align-items: flex-start; }
+.edit-old { background: #fce4ec; }
+.edit-old .edit-label { color: #b71c1c; background: #f8bbd9; }
+.edit-old .edit-content { color: #880e4f; }
+.edit-new { background: #e8f5e9; }
+.edit-new .edit-label { color: #1b5e20; background: #a5d6a7; }
+.edit-new .edit-content { color: #1b5e20; }
+.edit-content { margin: 0; flex: 1; background: transparent; font-size: 0.85rem; }
+.edit-replace-all { font-size: 0.75rem; font-weight: normal; color: var(--text-muted); }
+.write-tool .truncatable.truncated::after { background: linear-gradient(to bottom, transparent, #e6f4ea); }
+.edit-tool .truncatable.truncated::after { background: linear-gradient(to bottom, transparent, #fff0e5); }
+.todo-list { background: linear-gradient(135deg, #e8f5e9 0%, #f1f8e9 100%); border: 1px solid #81c784; border-radius: 8px; padding: 12px; margin: 12px 0; }
+.todo-header { font-weight: 600; color: #2e7d32; margin-bottom: 10px; display: flex; align-items: center; gap: 8px; font-size: 0.95rem; }
+.todo-items { list-style: none; margin: 0; padding: 0; }
+.todo-item { display: flex; align-items: flex-start; gap: 10px; padding: 6px 0; border-bottom: 1px solid rgba(0,0,0,0.06); font-size: 0.9rem; }
+.todo-item:last-child { border-bottom: none; }
+.todo-icon { flex-shrink: 0; width: 20px; height: 20px; display: flex; align-items: center; justify-content: center; font-weight: bold; border-radius: 50%; }
+.todo-completed .todo-icon { color: #2e7d32; background: rgba(46, 125, 50, 0.15); }
+.todo-completed .todo-content { color: #558b2f; text-decoration: line-through; }
+.todo-in-progress .todo-icon { color: #f57c00; background: rgba(245, 124, 0, 0.15); }
+.todo-in-progress .todo-content { color: #e65100; font-weight: 500; }
+.todo-pending .todo-icon { color: #757575; background: rgba(0,0,0,0.05); }
+.todo-pending .todo-content { color: #616161; }
+pre { background: var(--code-bg); color: var(--code-text); padding: 12px; border-radius: 6px; overflow-x: auto; font-size: 0.85rem; line-height: 1.5; margin: 8px 0; white-space: pre-wrap; word-wrap: break-word; }
+pre.json { color: #e0e0e0; }
+code { background: rgba(0,0,0,0.08); padding: 2px 6px; border-radius: 4px; font-size: 0.9em; }
+pre code { background: none; padding: 0; }
+.user-content { margin: 0; }
+.truncatable { position: relative; }
+.truncatable.truncated .truncatable-content { max-height: 200px; overflow: hidden; }
+.truncatable.truncated::after { content: ''; position: absolute; bottom: 32px; left: 0; right: 0; height: 60px; background: linear-gradient(to bottom, transparent, var(--card-bg)); pointer-events: none; }
+.message.user .truncatable.truncated::after { background: linear-gradient(to bottom, transparent, var(--user-bg)); }
+.message.tool-reply .truncatable.truncated::after { background: linear-gradient(to bottom, transparent, #fff8e1); }
+.tool-use .truncatable.truncated::after { background: linear-gradient(to bottom, transparent, var(--tool-bg)); }
+.tool-result .truncatable.truncated::after { background: linear-gradient(to bottom, transparent, var(--tool-result-bg)); }
+.expand-btn { display: none; width: 100%; padding: 8px 16px; margin-top: 4px; background: rgba(0,0,0,0.05); border: 1px solid rgba(0,0,0,0.1); border-radius: 6px; cursor: pointer; font-size: 0.85rem; color: var(--text-muted); }
+.expand-btn:hover { background: rgba(0,0,0,0.1); }
+.truncatable.truncated .expand-btn, .truncatable.expanded .expand-btn { display: block; }
+.pagination { display: flex; justify-content: center; gap: 8px; margin: 24px 0; flex-wrap: wrap; }
+.pagination a, .pagination span { padding: 5px 10px; border-radius: 6px; text-decoration: none; font-size: 0.85rem; }
+.pagination a { background: var(--card-bg); color: var(--user-border); border: 1px solid var(--user-border); }
+.pagination a:hover { background: var(--user-bg); }
+.pagination .current { background: var(--user-border); color: white; }
+.pagination .disabled { color: var(--text-muted); border: 1px solid #ddd; }
+.pagination .index-link { background: var(--user-border); color: white; }
+details.continuation { margin-bottom: 16px; }
+details.continuation summary { cursor: pointer; padding: 12px 16px; background: var(--user-bg); border-left: 4px solid var(--user-border); border-radius: 12px; font-weight: 500; color: var(--text-muted); }
+details.continuation summary:hover { background: rgba(25, 118, 210, 0.15); }
+details.continuation[open] summary { border-radius: 12px 12px 0 0; margin-bottom: 0; }
+.index-item { margin-bottom: 16px; border-radius: 12px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.1); background: var(--user-bg); border-left: 4px solid var(--user-border); }
+.index-item a { display: block; text-decoration: none; color: inherit; }
+.index-item a:hover { background: rgba(25, 118, 210, 0.1); }
+.index-item-header { display: flex; justify-content: space-between; align-items: center; padding: 8px 16px; background: rgba(0,0,0,0.03); font-size: 0.85rem; }
+.index-item-number { font-weight: 600; color: var(--user-border); }
+.index-item-content { padding: 16px; }
+.index-item-stats { padding: 8px 16px 12px 32px; font-size: 0.85rem; color: var(--text-muted); border-top: 1px solid rgba(0,0,0,0.06); }
+.index-item-commit { margin-top: 6px; padding: 4px 8px; background: #fff3e0; border-radius: 4px; font-size: 0.85rem; color: #e65100; }
+.index-item-commit code { background: rgba(0,0,0,0.08); padding: 1px 4px; border-radius: 3px; font-size: 0.8rem; margin-right: 6px; }
+.commit-card { margin: 8px 0; padding: 10px 14px; background: #fff3e0; border-left: 4px solid #ff9800; border-radius: 6px; }
+.commit-card a { text-decoration: none; color: #5d4037; display: block; }
+.commit-card a:hover { color: #e65100; }
+.commit-card-hash { font-family: monospace; color: #e65100; font-weight: 600; margin-right: 8px; }
+.index-commit { margin-bottom: 12px; padding: 10px 16px; background: #fff3e0; border-left: 4px solid #ff9800; border-radius: 8px; box-shadow: 0 1px 2px rgba(0,0,0,0.05); }
+.index-commit a { display: block; text-decoration: none; color: inherit; }
+.index-commit a:hover { background: rgba(255, 152, 0, 0.1); margin: -10px -16px; padding: 10px 16px; border-radius: 8px; }
+.index-commit-header { display: flex; justify-content: space-between; align-items: center; font-size: 0.85rem; margin-bottom: 4px; }
+.index-commit-hash { font-family: monospace; color: #e65100; font-weight: 600; }
+.index-commit-msg { color: #5d4037; }
+.index-item-long-text { margin-top: 8px; padding: 12px; background: var(--card-bg); border-radius: 8px; border-left: 3px solid var(--assistant-border); }
+.index-item-long-text .truncatable.truncated::after { background: linear-gradient(to bottom, transparent, var(--card-bg)); }
+.index-item-long-text-content { color: var(--text-color); }
+#search-box { display: none; align-items: center; gap: 8px; }
+#search-box input { padding: 6px 12px; border: 1px solid var(--assistant-border); border-radius: 6px; font-size: 16px; width: 180px; }
+#search-box button, #modal-search-btn, #modal-close-btn { background: var(--user-border); color: white; border: none; border-radius: 6px; padding: 6px 10px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+#search-box button:hover, #modal-search-btn:hover { background: #1565c0; }
+#modal-close-btn { background: var(--text-muted); margin-left: 8px; }
+#modal-close-btn:hover { background: #616161; }
+#search-modal[open] { border: none; border-radius: 12px; box-shadow: 0 4px 24px rgba(0,0,0,0.2); padding: 0; width: 90vw; max-width: 900px; height: 80vh; max-height: 80vh; display: flex; flex-direction: column; }
+#search-modal::backdrop { background: rgba(0,0,0,0.5); }
+.search-modal-header { display: flex; align-items: center; gap: 8px; padding: 16px; border-bottom: 1px solid var(--assistant-border); background: var(--bg-color); border-radius: 12px 12px 0 0; }
+.search-modal-header input { flex: 1; padding: 8px 12px; border: 1px solid var(--assistant-border); border-radius: 6px; font-size: 16px; }
+#search-status { padding: 8px 16px; font-size: 0.85rem; color: var(--text-muted); border-bottom: 1px solid rgba(0,0,0,0.06); }
+#search-results { flex: 1; overflow-y: auto; padding: 16px; }
+.search-result { margin-bottom: 16px; border-radius: 8px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+.search-result a { display: block; text-decoration: none; color: inherit; }
+.search-result a:hover { background: rgba(25, 118, 210, 0.05); }
+.search-result-page { padding: 6px 12px; background: rgba(0,0,0,0.03); font-size: 0.8rem; color: var(--text-muted); border-bottom: 1px solid rgba(0,0,0,0.06); }
+.search-result-content { padding: 12px; }
+.search-result mark { background: #fff59d; padding: 1px 2px; border-radius: 2px; }
+@media (max-width: 600px) { body { padding: 8px; } .message, .index-item { border-radius: 8px; } .message-content, .index-item-content { padding: 12px; } pre { font-size: 0.8rem; padding: 8px; } #search-box input { width: 120px; } #search-modal[open] { width: 95vw; height: 90vh; } }
+</style>
+</head>
+<body>
+    <div class="container">
+        <h1><a href="index.html" style="color: inherit; text-decoration: none;">Claude Code transcript</a> - page 1/3</h1>
+        
+
+<div class="pagination">
+<a href="index.html" class="index-link">Index</a>
+<span class="disabled">&larr; Prev</span>
+<span class="current">1</span>
+<a href="page-002.html">2</a>
+<a href="page-003.html">3</a>
+<a href="page-002.html">Next &rarr;</a>
+</div>
+
+        
+<div class="message user" id="msg-2026-06-03T04-07-43-875Z"><div class="message-header"><span class="role-label">User</span><a href="#msg-2026-06-03T04-07-43-875Z" class="timestamp-link"><time datetime="2026-06-03T04:07:43.875Z" data-timestamp="2026-06-03T04:07:43.875Z">2026-06-03T04:07:43.875Z</time></a></div><div class="message-content">
+<div class="user-content"><p>i need to breakdown and understand the train files in the src, what are each of the training filies, make a quick 1-2 sentence summary of each and what they do</p></div></div></div>
+<div class="message assistant" id="msg-2026-06-03T04-07-46-741Z"><div class="message-header"><span class="role-label">Assistant</span><a href="#msg-2026-06-03T04-07-46-741Z" class="timestamp-link"><time datetime="2026-06-03T04:07:46.741Z" data-timestamp="2026-06-03T04:07:46.741Z">2026-06-03T04:07:46.741Z</time></a></div><div class="message-content">
+<div class="assistant-text"><p>I'll explore the train files in the src directory to understand each one.</p></div></div></div>
+<div class="message assistant" id="msg-2026-06-03T04-07-47-568Z"><div class="message-header"><span class="role-label">Assistant</span><a href="#msg-2026-06-03T04-07-47-568Z" class="timestamp-link"><time datetime="2026-06-03T04:07:47.568Z" data-timestamp="2026-06-03T04:07:47.568Z">2026-06-03T04:07:47.568Z</time></a></div><div class="message-content">
+<div class="tool-use bash-tool" data-tool-id="toolu_01NoiotRi9bUZXvCH2RfcVgm">
+<div class="tool-header"><span class="tool-icon">$</span> Bash</div>
+<div class="tool-description">Find train files in src</div><div class="truncatable"><div class="truncatable-content"><pre class="bash-command">find /Users/zubincarvalho/cjepa/src -iname &#34;*train*&#34; -type f 2&gt;/dev/null; echo &#34;---&#34;; ls /Users/zubincarvalho/cjepa/src 2&gt;/dev/null</pre></div><button class="expand-btn">Show more</button></div>
+</div></div></div>
+<div class="message tool-reply" id="msg-2026-06-03T04-07-48-627Z"><div class="message-header"><span class="role-label">Tool reply</span><a href="#msg-2026-06-03T04-07-48-627Z" class="timestamp-link"><time datetime="2026-06-03T04:07:48.627Z" data-timestamp="2026-06-03T04:07:48.627Z">2026-06-03T04:07:48.627Z</time></a></div><div class="message-content"><div class="tool-result"><div class="truncatable"><div class="truncatable-content"><pre>/Users/zubincarvalho/cjepa/src/aloe_train.py
+/Users/zubincarvalho/cjepa/src/train/train_causalwm.py
+/Users/zubincarvalho/cjepa/src/train/train_causalwm_from_phyre_slot.py
+/Users/zubincarvalho/cjepa/src/train/train_causalwm_savi.py
+/Users/zubincarvalho/cjepa/src/train/train_causalwm_from_clevrer_slot.py
+/Users/zubincarvalho/cjepa/src/train/train_causalwm_AP_node_pusht_slot.py
+/Users/zubincarvalho/cjepa/src/train/train_causalwm_AP_node.py
+/Users/zubincarvalho/cjepa/src/train/train_causalwm_from_pusht_slot.py
+/Users/zubincarvalho/cjepa/src/third_party/videosaur/tests/test_train.py
+/Users/zubincarvalho/cjepa/src/third_party/videosaur/videosaur/train.py
+/Users/zubincarvalho/cjepa/src/third_party/slotformer/base_slots/datasets/splits/Physion/training_val.json
+/Users/zubincarvalho/cjepa/src/third_party/slotformer/base_slots/datasets/splits/Physion/training_train.json
+/Users/zubincarvalho/cjepa/src/third_party/slotformer/base_slots/datasets/splits/Physion/readout_train.json
+---
+aloe_train.py
+cjepa_predictor.py
+custom_codes
+plan
+third_party
+train
+world_models</pre></div><button class="expand-btn">Show more</button></div></div></div></div>
+<div class="message assistant" id="msg-2026-06-03T04-07-50-567Z"><div class="message-header"><span class="role-label">Assistant</span><a href="#msg-2026-06-03T04-07-50-567Z" class="timestamp-link"><time datetime="2026-06-03T04:07:50.567Z" data-timestamp="2026-06-03T04:07:50.567Z">2026-06-03T04:07:50.567Z</time></a></div><div class="message-content">
+<div class="thinking"><div class="thinking-label">Thinking</div></div></div></div>
+<div class="message assistant" id="msg-2026-06-03T04-07-51-132Z"><div class="message-header"><span class="role-label">Assistant</span><a href="#msg-2026-06-03T04-07-51-132Z" class="timestamp-link"><time datetime="2026-06-03T04:07:51.132Z" data-timestamp="2026-06-03T04:07:51.132Z">2026-06-03T04:07:51.132Z</time></a></div><div class="message-content">
+<div class="assistant-text"><p>Let me read the headers and key parts of each train file (excluding third_party).</p></div></div></div>
+<div class="message assistant" id="msg-2026-06-03T04-07-52-706Z"><div class="message-header"><span class="role-label">Assistant</span><a href="#msg-2026-06-03T04-07-52-706Z" class="timestamp-link"><time datetime="2026-06-03T04:07:52.706Z" data-timestamp="2026-06-03T04:07:52.706Z">2026-06-03T04:07:52.706Z</time></a></div><div class="message-content">
+<div class="tool-use bash-tool" data-tool-id="toolu_01CafcAMUhyDGCZJUwhpEJU8">
+<div class="tool-header"><span class="tool-icon">$</span> Bash</div>
+<div class="tool-description">Read headers of all train files</div><div class="truncatable"><div class="truncatable-content"><pre class="bash-command">cd /Users/zubincarvalho/cjepa/src; for f in aloe_train.py train/train_causalwm.py train/train_causalwm_from_phyre_slot.py train/train_causalwm_savi.py train/train_causalwm_from_clevrer_slot.py train/train_causalwm_AP_node_pusht_slot.py train/train_causalwm_AP_node.py train/train_causalwm_from_pusht_slot.py; do echo &#34;===== $f =====&#34;; head -60 &#34;$f&#34;; echo; done</pre></div><button class="expand-btn">Show more</button></div>
+</div></div></div>
+<div class="message tool-reply" id="msg-2026-06-03T04-07-55-725Z"><div class="message-header"><span class="role-label">Tool reply</span><a href="#msg-2026-06-03T04-07-55-725Z" class="timestamp-link"><time datetime="2026-06-03T04:07:55.725Z" data-timestamp="2026-06-03T04:07:55.725Z">2026-06-03T04:07:55.725Z</time></a></div><div class="message-content"><div class="tool-result"><div class="truncatable"><div class="truncatable-content"><pre>===== aloe_train.py =====
+&quot;&quot;&quot;A unified training script for all models used in the SlotFormer project.&quot;&quot;&quot;
+
+import os
+import sys
+import pwd
+import importlib
+from pathlib import Path
+import argparse
+import wandb
+from loguru import logger as logging
+from omegaconf import OmegaConf
+import torch
+import hydra
+from torch.utils.data import DataLoader
+from src.world_models.dinowm_causal import CausalWM
+from src.cjepa_predictor import MaskedSlotPredictor
+from src.third_party.videosaur.videosaur import  models
+import stable_pretraining as spt
+import stable_worldmodel as swm
+from nerv.utils import mkdir_or_exist
+from datetime import datetime
+
+from nerv.training import BaseDataModule
+
+DINO_PATCH_SIZE = 14  # DINO encoder uses 14x14 patches
+
+# ============================================================================
+# Main Entry Point
+# ============================================================================
+
+
+def main(params):
+    # build datamodule
+    # data = get_data(cfg)
+    datasets = build_dataset(params)
+    train_set, val_set = datasets[0], datasets[1]
+    collate_fn = datasets[2] if len(datasets) == 3 else None
+    datamodule = BaseDataModule(
+        params,
+        train_set=train_set,
+        val_set=val_set,
+        use_ddp=params.ddp,
+        collate_fn=collate_fn,
+    )
+
+    model = build_model(params)
+
+    # create checkpoint dir
+    ts = datetime.now().strftime(&quot;%Y%m%d_%H%M%S&quot;)
+    if args.exp_name is None:
+        exp_name = os.path.basename(args.params) + &#x27;_&#x27; + ts + f&quot;_LR{params.lr}&quot;
+    else:
+        exp_name = args.exp_name  + &#x27;_&#x27; + ts + f&quot;_LR{params.lr}&quot;
+    if &#x27;aloe&#x27; in args.params:
+        info = params.slots_root.split(&#x27;/&#x27;)[-1][:-4]
+    elif &#x27;savi&#x27; in args.params:
+        info = &#x27;savi&#x27;
+    elif &#x27;slotformer&#x27; in args.params:
+        info = f&#x27;slotformer_{params.img_recon_loss_w}&#x27;
+    ckp_path = os.path.join(args.out_dir, exp_name, info)
+
+===== train/train_causalwm.py =====
+from pathlib import Path
+
+import hydra
+import lightning as pl
+import stable_pretraining as spt
+import stable_worldmodel as swm
+import torch
+import torchvision
+from lightning.pytorch.callbacks import Callback, ModelCheckpoint
+from lightning.pytorch.loggers import WandbLogger
+from lightning.pytorch.strategies import DDPStrategy
+
+from loguru import logger as logging
+from omegaconf import OmegaConf
+from torch.nn import functional as F
+from torch.utils.data import DataLoader
+from transformers import AutoModel
+import wandb
+from src.world_models.dinowm_causal import CausalWM
+from src.cjepa_predictor import MaskedSlotPredictor
+from src.custom_codes.custom_dataset import ClevrerVideoDataset
+
+import os
+import gdown
+
+# import sys, importlib; sys.modules[&quot;videosaur&quot;] = importlib.import_module(&quot;videosaur.videosaur&quot;)
+from src.third_party.videosaur.videosaur import  models
+
+DINO_PATCH_SIZE = 14  # DINO encoder uses 14x14 patches
+
+
+# ============================================================================
+# Data Setup
+# ============================================================================
+def get_data(cfg):
+    &quot;&quot;&quot;Setup dataset with image transforms and normalization.&quot;&quot;&quot;
+
+    def get_img_pipeline(key, target, img_size=224):
+        return spt.data.transforms.Compose(
+            spt.data.transforms.ToImage(
+                **spt.data.dataset_stats.ImageNet,
+                source=key,
+                target=target,
+            ),
+            spt.data.transforms.Resize(img_size, source=key, target=target),
+            spt.data.transforms.CenterCrop(img_size, source=key, target=target),
+        )
+    def get_img_pipeline_minimal(key, target, img_size=224):
+        return spt.data.transforms.Compose(
+            spt.data.transforms.ToImage(
+                **spt.data.dataset_stats.ImageNet,
+                source=key,
+                target=target,
+            ),
+            spt.data.transforms.Resize((img_size, img_size), source=key, target=target),
+        )    
+
+    def norm_col_transform(dataset, col=&quot;pixels&quot;):
+        &quot;&quot;&quot;Normalize column to zero mean, unit variance.&quot;&quot;&quot;
+        data = dataset[col][:]
+
+===== train/train_causalwm_from_phyre_slot.py =====
+from pathlib import Path
+
+import hydra
+# import lightning as pl
+import stable_pretraining as spt
+import stable_worldmodel as swm
+import torch
+import torch.distributed as dist
+# from lightning.pytorch.callbacks import Callback, ModelCheckpoint
+# from lightning.pytorch.loggers import WandbLogger
+# from lightning.pytorch.strategies import DDPStrategy
+from torch.utils.data import DataLoader, DistributedSampler
+
+from loguru import logger as logging
+from omegaconf import OmegaConf
+from torch.nn import functional as F
+from tqdm import tqdm
+import wandb
+from src.cjepa_predictor import MaskedSlotPredictor
+
+import pickle as pkl
+import numpy as np
+
+import os
+
+
+DINO_PATCH_SIZE = 14  # DINO encoder uses 14x14 patches
+OBS_FRAMES = 128
+TARGET_LEN = 160
+
+
+def setup_distributed():
+    &quot;&quot;&quot;Setup distributed training if available.&quot;&quot;&quot;
+    if &quot;RANK&quot; in os.environ and &quot;WORLD_SIZE&quot; in os.environ:
+        rank = int(os.environ[&quot;RANK&quot;])
+        world_size = int(os.environ[&quot;WORLD_SIZE&quot;])
+        local_rank = int(os.environ[&quot;LOCAL_RANK&quot;])
+        dist.init_process_group(backend=&quot;nccl&quot;, rank=rank, world_size=world_size)
+        torch.cuda.set_device(local_rank)
+        return True, rank, world_size, local_rank
+    else:
+        return False, 0, 1, 0
+
+
+def cleanup_distributed():
+    &quot;&quot;&quot;Cleanup distributed training.&quot;&quot;&quot;
+    if dist.is_initialized():
+        dist.destroy_process_group()
+
+
+def is_main_process(rank):
+    &quot;&quot;&quot;Check if current process is the main process.&quot;&quot;&quot;
+    return rank == 0
+
+
+class PhyreSlotDataset(torch.utils.data.Dataset):
+    &quot;&quot;&quot;
+    Dataset for pre-extracted slot embeddings from CLEVRER videos.
+
+    Args:
+
+===== train/train_causalwm_savi.py =====
+from pathlib import Path
+
+import hydra
+import lightning as pl
+import stable_pretraining as spt
+import stable_worldmodel as swm
+import torch
+import torchvision
+from lightning.pytorch.callbacks import Callback, ModelCheckpoint
+from lightning.pytorch.loggers import WandbLogger
+from lightning.pytorch.strategies import DDPStrategy
+
+from loguru import logger as logging
+from omegaconf import OmegaConf
+from torch.nn import functional as F
+from torch.utils.data import DataLoader
+from transformers import AutoModel
+import wandb
+from src.world_models.dinowm_causal_savi import CausalWM_Savi
+from src.cjepa_predictor import MaskedSlotPredictor
+from src.custom_codes.custom_dataset import ClevrerVideoDataset
+from src.third_party.slotformer.base_slots.models import build_model
+import sys
+import importlib
+
+import os
+import gdown
+
+
+DINO_PATCH_SIZE = 14  # DINO encoder uses 14x14 patches
+
+
+# ============================================================================
+# Data Setup
+# ============================================================================
+def get_data(cfg):
+    &quot;&quot;&quot;Setup dataset with image transforms and normalization.&quot;&quot;&quot;
+
+    def get_img_pipeline(key, target, img_size=224):
+        return spt.data.transforms.Compose(
+            spt.data.transforms.ToImage(
+                **spt.data.dataset_stats.ImageNet,
+                source=key,
+                target=target,
+            ),
+            spt.data.transforms.Resize(img_size, source=key, target=target),
+            spt.data.transforms.CenterCrop(img_size, source=key, target=target),
+        )
+    def get_img_pipeline_minimal(key, target, img_size=224):
+        return spt.data.transforms.Compose(
+            spt.data.transforms.ToImage(
+                **spt.data.dataset_stats.ImageNet,
+                source=key,
+                target=target,
+            ),
+            spt.data.transforms.Resize((img_size, img_size), source=key, target=target),
+        )    
+
+    def norm_col_transform(dataset, col=&quot;pixels&quot;):
+        &quot;&quot;&quot;Normalize column to zero mean, unit variance.&quot;&quot;&quot;
+
+===== train/train_causalwm_from_clevrer_slot.py =====
+from pathlib import Path
+
+import hydra
+# import lightning as pl
+import stable_pretraining as spt
+import stable_worldmodel as swm
+import torch
+import torch.distributed as dist
+# from lightning.pytorch.callbacks import Callback, ModelCheckpoint
+# from lightning.pytorch.loggers import WandbLogger
+# from lightning.pytorch.strategies import DDPStrategy
+from torch.utils.data import DataLoader, DistributedSampler
+
+from loguru import logger as logging
+from omegaconf import OmegaConf
+from torch.nn import functional as F
+from tqdm import tqdm
+import wandb
+from src.cjepa_predictor import MaskedSlotPredictor
+
+import pickle as pkl
+import numpy as np
+
+import os
+
+
+DINO_PATCH_SIZE = 14  # DINO encoder uses 14x14 patches
+OBS_FRAMES = 128
+TARGET_LEN = 160
+
+
+def setup_distributed():
+    &quot;&quot;&quot;Setup distributed training if available.&quot;&quot;&quot;
+    if &quot;RANK&quot; in os.environ and &quot;WORLD_SIZE&quot; in os.environ:
+        rank = int(os.environ[&quot;RANK&quot;])
+        world_size = int(os.environ[&quot;WORLD_SIZE&quot;])
+        local_rank = int(os.environ[&quot;LOCAL_RANK&quot;])
+        dist.init_process_group(backend=&quot;nccl&quot;, rank=rank, world_size=world_size)
+        torch.cuda.set_device(local_rank)
+        return True, rank, world_size, local_rank
+    else:
+        return False, 0, 1, 0
+
+
+def cleanup_distributed():
+    &quot;&quot;&quot;Cleanup distributed training.&quot;&quot;&quot;
+    if dist.is_initialized():
+        dist.destroy_process_group()
+
+
+def is_main_process(rank):
+    &quot;&quot;&quot;Check if current process is the main process.&quot;&quot;&quot;
+    return rank == 0
+
+
+class ClevrerSlotDataset(torch.utils.data.Dataset):
+    &quot;&quot;&quot;
+    Dataset for pre-extracted slot embeddings from CLEVRER videos.
+
+    Args:
+
+===== train/train_causalwm_AP_node_pusht_slot.py =====
+from pathlib import Path
+
+import hydra
+import lightning as pl
+import stable_pretraining as spt
+import stable_worldmodel as swm
+import torch
+import torchvision
+from lightning.pytorch.callbacks import Callback, ModelCheckpoint
+from lightning.pytorch.loggers import WandbLogger
+from lightning.pytorch.strategies import DDPStrategy
+from torch.utils.data import Dataset, DataLoader
+from loguru import logger as logging
+from omegaconf import OmegaConf
+from torch.nn import functional as F
+from einops import rearrange, repeat
+from torch.utils.data import DataLoader
+from transformers import AutoModel
+import wandb
+from src.world_models.dinowm_causal_AP_node import CausalWM_AP
+from src.cjepa_predictor import MaskedSlot_AP_Predictor
+from src.third_party.videosaur.videosaur import models
+from src.custom_codes.hungarian import hungarian_matching_loss_AP, hungarian_matching_loss_with_proprio
+from src.custom_codes.custom_dataset import PushTSlotDataset
+
+import pickle as pkl
+import numpy as np
+
+import os
+
+
+
+
+# ============================================================================
+# Data Setup
+# ============================================================================
+def get_data(cfg):
+    &quot;&quot;&quot;Setup dataset with pre-extracted slot representations.&quot;&quot;&quot;
+    
+    # Load pre-extracted slot embeddings
+    with open(cfg.embedding_dir, &quot;rb&quot;) as f:
+        slot_data = pkl.load(f)
+    
+    logging.info(f&quot;Loaded slot embeddings from {cfg.embedding_dir}&quot;)
+    
+    train_dataset = PushTSlotDataset(
+        slot_data=slot_data[&quot;train&quot;],
+        split=&quot;train&quot;,
+        history_size=cfg.dinowm.history_size,
+        num_preds=cfg.dinowm.num_preds,
+        action_dir=cfg.action_dir,
+        proprio_dir=cfg.proprio_dir,
+        state_dir=cfg.get(&quot;state_dir&quot;, None),
+        frameskip=cfg.frameskip,
+        seed=cfg.seed,
+    )
+    
+    val_dataset = PushTSlotDataset(
+        slot_data=slot_data[&quot;val&quot;],
+        split=&quot;val&quot;,
+
+===== train/train_causalwm_AP_node.py =====
+from pathlib import Path
+
+import hydra
+import lightning as pl
+import stable_pretraining as spt
+import stable_worldmodel as swm
+import torch
+import torchvision
+from lightning.pytorch.callbacks import Callback, ModelCheckpoint
+from lightning.pytorch.loggers import WandbLogger
+from lightning.pytorch.strategies import DDPStrategy
+
+from loguru import logger as logging
+from omegaconf import OmegaConf
+from torch.nn import functional as F
+from torch.utils.data import DataLoader
+from transformers import AutoModel
+import wandb
+from src.world_models.dinowm_causal_AP_node import CausalWM_AP
+from src.cjepa_predictor import MaskedSlotPredictor
+from src.custom_codes.custom_dataset import ClevrerVideoDataset
+
+import os
+import gdown
+
+# import sys, importlib; sys.modules[&quot;videosaur&quot;] = importlib.import_module(&quot;videosaur.videosaur&quot;)
+from src.third_party.videosaur.videosaur import  models
+
+DINO_PATCH_SIZE = 14  # DINO encoder uses 14x14 patches
+
+
+# ============================================================================
+# Data Setup
+# ============================================================================
+def get_data(cfg):
+    &quot;&quot;&quot;Setup dataset with image transforms and normalization.&quot;&quot;&quot;
+
+    def get_img_pipeline(key, target, img_size=224):
+        return spt.data.transforms.Compose(
+            spt.data.transforms.ToImage(
+                **spt.data.dataset_stats.ImageNet,
+                source=key,
+                target=target,
+            ),
+            spt.data.transforms.Resize(img_size, source=key, target=target),
+            spt.data.transforms.CenterCrop(img_size, source=key, target=target),
+        )
+    def get_img_pipeline_minimal(key, target, img_size=224):
+        return spt.data.transforms.Compose(
+            spt.data.transforms.ToImage(
+                **spt.data.dataset_stats.ImageNet,
+                source=key,
+                target=target,
+            ),
+            spt.data.transforms.Resize((img_size, img_size), source=key, target=target),
+        )    
+
+    def norm_col_transform(dataset, col=&quot;pixels&quot;):
+        &quot;&quot;&quot;Normalize column to zero mean, unit variance.&quot;&quot;&quot;
+        data = dataset[col][:]
+
+===== train/train_causalwm_from_pusht_slot.py =====
+&quot;&quot;&quot;
+Train Causal World Model from Pre-extracted PushT Slot Representations.
+
+This script mirrors train_causalwm.py but skips the DINO+slot encoding step
+by using pre-extracted slot representations. This is more efficient since
+the encoder and slot attention modules are frozen anyway.
+
+Key differences from train_causalwm.py:
+1. Uses pre-extracted slots instead of encoding from pixels
+2. Maintains identical checkpoint format for downstream compatibility
+3. Still trains action_encoder and proprio_encoder from scratch
+
+The checkpoint format is identical to train_causalwm.py to ensure
+compatibility with downstream tasks.
+&quot;&quot;&quot;
+from pathlib import Path
+
+import hydra
+import lightning as pl
+import stable_pretraining as spt
+import stable_worldmodel as swm
+import torch
+from lightning.pytorch.callbacks import Callback, ModelCheckpoint
+from lightning.pytorch.loggers import WandbLogger
+from lightning.pytorch.strategies import DDPStrategy
+from torch.utils.data import Dataset, DataLoader
+from loguru import logger as logging
+from omegaconf import OmegaConf
+from torch.nn import functional as F
+from einops import rearrange, repeat
+from src.cjepa_predictor import MaskedSlotPredictor
+from src.world_models.dinowm_causal import CausalWM, Embedder
+from src.third_party.videosaur.videosaur import models
+from src.custom_codes.hungarian import hungarian_matching_loss_with_proprio
+from src.custom_codes.custom_dataset import PushTSlotDataset
+
+import pickle as pkl
+import numpy as np
+
+import os
+
+
+
+
+# ============================================================================
+# Data Setup
+# ============================================================================
+def get_data(cfg):
+    &quot;&quot;&quot;Setup dataset with pre-extracted slot representations.&quot;&quot;&quot;
+    
+    # Load pre-extracted slot embeddings
+    with open(cfg.embedding_dir, &quot;rb&quot;) as f:
+        slot_data = pkl.load(f)
+    
+    logging.info(f&quot;Loaded slot embeddings from {cfg.embedding_dir}&quot;)
+    
+    train_dataset = PushTSlotDataset(
+        slot_data=slot_data[&quot;train&quot;],
+        split=&quot;train&quot;,
+        history_size=cfg.dinowm.history_size,</pre></div><button class="expand-btn">Show more</button></div></div></div></div>
+<div class="message assistant" id="msg-2026-06-03T04-07-58-132Z"><div class="message-header"><span class="role-label">Assistant</span><a href="#msg-2026-06-03T04-07-58-132Z" class="timestamp-link"><time datetime="2026-06-03T04:07:58.132Z" data-timestamp="2026-06-03T04:07:58.132Z">2026-06-03T04:07:58.132Z</time></a></div><div class="message-content">
+<div class="thinking"><div class="thinking-label">Thinking</div></div></div></div>
+<div class="message assistant" id="msg-2026-06-03T04-08-10-150Z"><div class="message-header"><span class="role-label">Assistant</span><a href="#msg-2026-06-03T04-08-10-150Z" class="timestamp-link"><time datetime="2026-06-03T04:08:10.150Z" data-timestamp="2026-06-03T04:08:10.150Z">2026-06-03T04:08:10.150Z</time></a></div><div class="message-content">
+<div class="assistant-text"><p>Here's a breakdown of the training files in <code>src/</code> (excluding <code>third_party/</code>):</p>
+<h2>Top-level</h2>
+<p><strong><code>aloe_train.py</code></strong>
+A unified training entry point for all SlotFormer-project models — builds the dataset, model (<code>CausalWM</code> / <code>MaskedSlotPredictor</code>), and checkpoint dir from a params config, then dispatches based on the config type (aloe / savi / slotformer).</p>
+<h2><code>src/train/</code> — Causal World Model variants</h2>
+<p><strong><code>train_causalwm.py</code></strong>
+The base/reference training script: trains the <code>CausalWM</code> end-to-end from raw pixels, running DINO encoding + slot attention on the fly (e.g. on the Clevrer video dataset) using PyTorch Lightning.</p>
+<p><strong><code>train_causalwm_savi.py</code></strong>
+Same pipeline as the base, but swaps in the SAVi-based world model (<code>CausalWM_Savi</code>) and SlotFormer's <code>build_model</code> — i.e. uses SAVi slot extraction instead of the videosaur DINO slots.</p>
+<p><strong><code>train_causalwm_from_clevrer_slot.py</code></strong>
+A faster variant that trains on <strong>pre-extracted Clevrer slot embeddings</strong> (loaded from pickle via <code>ClevrerSlotDataset</code>), skipping the frozen encoder/slot-attention step; uses raw <code>torch.distributed</code> instead of Lightning.</p>
+<p><strong><code>train_causalwm_from_phyre_slot.py</code></strong>
+The same pre-extracted-slot approach but for the <strong>PHYRE</strong> dataset (<code>PhyreSlotDataset</code>), with PHYRE-specific frame settings (<code>OBS_FRAMES=128</code>, <code>TARGET_LEN=160</code>) and distributed training.</p>
+<p><strong><code>train_causalwm_from_pusht_slot.py</code></strong>
+Trains <code>CausalWM</code> from <strong>pre-extracted PushT slots</strong> (<code>PushTSlotDataset</code>); mirrors <code>train_causalwm.py</code> but skips pixel encoding and additionally trains action/proprio encoders from scratch, keeping an identical checkpoint format for downstream compatibility.</p>
+<p><strong><code>train_causalwm_AP_node.py</code></strong>
+Trains the <strong>action-conditioned</strong> world model <code>CausalWM_AP</code> (the "AP_node" / action-prediction variant) from pixels, using the <code>MaskedSlotPredictor</code> and videosaur slots.</p>
+<p><strong><code>train_causalwm_AP_node_pusht_slot.py</code></strong>
+The action-conditioned <code>CausalWM_AP</code> model trained on <strong>pre-extracted PushT slots</strong> + actions/proprioception, using <code>MaskedSlot_AP_Predictor</code> and Hungarian-matching losses (<code>hungarian_matching_loss_AP</code>, <code>..._with_proprio</code>).</p>
+<hr />
+<p><strong>The pattern:</strong> there's one core model family (<code>CausalWM</code>, plus the SAVi and action-conditioned <code>_AP</code> variants), and the files differ mainly along two axes — <strong>(1) data source</strong> (raw pixels vs. pre-extracted slots) and <strong>(2) dataset</strong> (Clevrer / PHYRE / PushT). The <code>from_*_slot</code> files are the efficient versions that load cached slot embeddings instead of encoding pixels each step.</p></div></div></div>
+<div class="message user" id="msg-2026-06-03T04-10-51-224Z"><div class="message-header"><span class="role-label">User</span><a href="#msg-2026-06-03T04-10-51-224Z" class="timestamp-link"><time datetime="2026-06-03T04:10:51.224Z" data-timestamp="2026-06-03T04:10:51.224Z">2026-06-03T04:10:51.224Z</time></a></div><div class="message-content">
+<div class="user-content"><p>from my own experiment on training cjepa on a libero100 data set, i need to cross check it's functionality make sure that it coorelates with the training scripts here functionality wise, here is the code: #!/usr/bin/env python3
+"""
+train_cjepa_libero.py — Train the Robo-JEPA object-centric world model on LIBERO-100.</p>
+<p>Supports two training modes:
+  online  — slot encoder runs during training (slow, but no pre-extraction needed)
+  offline — pre-extracted slots are loaded from disk (fast)</p>
+<p>Usage:
+    # Dummy forward pass (no data needed)
+    python scripts/train_cjepa_libero.py --dummy</p>
+<pre><code># Online mode (slot encoder runs each step)
+python scripts/train_cjepa_libero.py \
+    --config configs/train/train_cjepa_libero.yaml \
+    --mode online
+
+# Offline mode (pre-extracted slots)
+python scripts/train_cjepa_libero.py \
+    --config configs/train/train_cjepa_libero.yaml \
+    --mode offline \
+    --slot_cache_dir slot_cache/libero100_videosaur
+</code></pre>
+<p>"""</p>
+<p>from <strong>future</strong> import annotations</p>
+<p>import argparse
+import copy
+import csv
+import sys
+import time
+from pathlib import Path</p>
+<p>import torch
+import torch.nn as nn
+from omegaconf import OmegaConf</p>
+<p>repo_root = Path(<strong>file</strong>).parents[1]
+if str(repo_root) not in sys.path:
+    sys.path.insert(0, str(repo_root))</p>
+<p>from src.models.cjepa_predictor_adapter import RoboJEPAPredictor
+from src.models.slot_encoder_interface import build_slot_encoder</p>
+<h1>── EMA target encoder ────────────────────────────────────────────────────────</h1>
+<p>class EMAEncoder(nn.Module):
+    """Exponential moving average copy of the online slot encoder."""</p>
+<pre><code>def __init__(self, online: nn.Module, decay: float = 0.996):
+    super().__init__()
+    self.online = online
+    self.target = copy.deepcopy(online)
+    self.decay = decay
+    for p in self.target.parameters():
+        p.requires_grad_(False)
+
+@torch.no_grad()
+def update(self):
+    for op, tp in zip(self.online.parameters(), self.target.parameters()):
+        tp.data.mul_(self.decay).add_(op.data, alpha=1 - self.decay)
+
+@torch.no_grad()
+def encode_target(self, frames: torch.Tensor) -&gt; torch.Tensor:
+    """frames: (B, T, 3, H, W) -&gt; slots: (B, T, N, D)"""
+    return self.target(frames)
+</code></pre>
+<h1>── Training step ─────────────────────────────────────────────────────────────</h1>
+<p>def encode_slots_fp32(
+    batch: dict,
+    slot_encoder: nn.Module,
+    ema: EMAEncoder,
+    device: str,
+    history_frames: int,
+) -&gt; tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+    """
+    Encode slots in fp32 (slot encoder contains GRU; bf16 not supported).</p>
+<pre><code>Returns: context_slots (B, T_h, N, D), target_slots (B, T_total, N, D),
+         context_actions (B, T_h, 7)
+"""
+frames  = batch["frames"].to(device)   # (B, T_total, 3, H, W)
+actions = batch["actions"].to(device)  # (B, T_total-1, 7)
+
+context_frames  = frames[:, :history_frames]      # (B, T_h, 3, H, W)
+context_slots   = slot_encoder(context_frames)    # (B, T_h, N, D) — fp32
+target_slots    = ema.encode_target(frames)        # (B, T_total, N, D) — fp32
+context_actions = actions[:, :history_frames]      # (B, T_h, 7)
+return context_slots, target_slots, context_actions
+</code></pre>
+<p>def normalize_slots(slots: torch.Tensor) -&gt; tuple[torch.Tensor, torch.Tensor]:
+    """
+    L2-normalize slots to unit vectors and return the mean norm for rescaling.</p>
+<pre><code>VideoSAUR slots have L2 norm ≈ 6.  Passing raw slots to the predictor means
+the model must also learn to reproduce the correct magnitude, making training
+harder.  Normalizing to unit vectors lets the predictor focus purely on
+slot *directions* — which is exactly what cosine-sim eval measures.
+
+Args:
+    slots: (..., D) — any shape ending in the slot dimension
+Returns:
+    normed:    same shape, each slot vector is unit-length
+    mean_norm: scalar — average norm across all slots (use to rescale at inference)
+"""
+norms = slots.norm(dim=-1, keepdim=True).clamp(min=1e-6)
+mean_norm = norms.mean().detach()
+return slots / norms, mean_norm
+</code></pre>
+<p>def online_step(
+    context_slots: torch.Tensor,
+    target_slots: torch.Tensor,
+    context_actions: torch.Tensor,
+    predictor: RoboJEPAPredictor,
+) -&gt; dict:
+    """
+    Predictor forward+loss given pre-encoded slots (already on device, fp32).
+    Run this inside the autocast context for bf16 mixed precision.
+    """
+    context_slots, _ = normalize_slots(context_slots)
+    target_slots, _  = normalize_slots(target_slots)
+    loss, info = predictor.training_step(
+        slots=context_slots,
+        target_slots=target_slots,
+        actions=context_actions,
+    )
+    return {"loss": loss, **info}</p>
+<p>def offline_step(
+    batch: dict,
+    predictor: RoboJEPAPredictor,
+    device: str,
+    history_frames: int,
+) -&gt; dict:
+    """
+    One training step using pre-extracted slots (offline mode).</p>
+<pre><code>slots: (B, T_total, N, D)
+actions: (B, T_total-1, 7)
+"""
+slots   = batch["slots"].to(device)    # (B, T_total, N, D)
+actions = batch["actions"].to(device)  # (B, T_total-1, 7)
+
+context_slots   = slots[:, :history_frames]          # (B, T_h, N, D)
+target_slots    = slots                              # (B, T_total, N, D)
+context_actions = actions[:, :history_frames]        # (B, T_h, 7)  — action[t] executes at frame t
+
+context_slots, _ = normalize_slots(context_slots)
+target_slots, _  = normalize_slots(target_slots)
+
+loss, info = predictor.training_step(
+    slots=context_slots,
+    target_slots=target_slots,
+    actions=context_actions,
+)
+return {"loss": loss, **info}
+</code></pre>
+<h1>── Main ──────────────────────────────────────────────────────────────────────</h1>
+<p>def build_optimizer(model: nn.Module, cfg) -&gt; torch.optim.Optimizer:
+    opt_cfg = cfg.optimizer
+    name = opt_cfg.get("name", "AdamW")
+    lr   = float(opt_cfg.lr)
+    wd   = float(opt_cfg.get("weight_decay", 1e-4))
+    betas = tuple(opt_cfg.get("betas", [0.9, 0.95]))
+    if name == "AdamW":
+        return torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=wd, betas=betas)
+    elif name == "Adam":
+        return torch.optim.Adam(model.parameters(), lr=lr, betas=betas)
+    raise ValueError(f"Unknown optimizer: {name}")</p>
+<p>def build_scheduler(opt, cfg, total_steps: int):
+    sch_cfg = cfg.scheduler
+    name = sch_cfg.get("name", "cosine")
+    warmup = int(sch_cfg.get("warmup_steps", 2000))</p>
+<pre><code>def warmup_cosine(step):
+    if step &lt; warmup:
+        return step / max(warmup, 1)
+    progress = (step - warmup) / max(total_steps - warmup, 1)
+    import math
+    return 0.5 * (1 + math.cos(math.pi * progress))
+
+return torch.optim.lr_scheduler.LambdaLR(opt, warmup_cosine)
+</code></pre>
+<p>def run_dummy():
+    """Run a dummy forward+backward without any real data."""
+    print("=== Dummy training step (no data) ===")
+    from src.models.cjepa_predictor_adapter import dummy_training_step
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+    dummy_training_step(device)
+    print("Dummy step OK.")</p>
+<p>def train(cfg_path: str, mode: str, slot_cache_dir: str | None, resume_from: str | None = None,
+          cfg_override=None):
+    cfg = cfg_override if cfg_override is not None else OmegaConf.load(cfg_path)
+    device = cfg.training.get("device", "cuda" if torch.cuda.is_available() else "cpu")
+    print(f"Device: {device}")</p>
+<pre><code>pred_cfg  = OmegaConf.to_container(cfg.predictor, resolve=True)
+history_frames = pred_cfg["history_frames"]
+
+# ── Build predictor ───────────────────────────────────────────────────
+predictor = RoboJEPAPredictor(**pred_cfg).to(device)
+print(f"Predictor parameters: {sum(p.numel() for p in predictor.parameters()):,}")
+
+opt = build_optimizer(predictor, cfg)
+total_steps = cfg.training.max_steps
+scheduler = build_scheduler(opt, cfg, total_steps)
+# Use bfloat16 for AMP — same exponent range as fp32 (no overflow), no GradScaler needed.
+amp_dtype = torch.bfloat16
+scaler = torch.cuda.amp.GradScaler(enabled=False)  # bf16 doesn't need loss scaling
+
+# ── DataLoaders ───────────────────────────────────────────────────────
+from src.data.libero100_dataset import find_libero100_demos, make_libero100_dataloaders
+from src.data.slot_dataset import make_slot_dataloaders
+
+libero_root = cfg.data.get("libero_root") or None
+demo_files  = find_libero100_demos(libero_root)
+
+if mode == "offline":
+    sc_dir = slot_cache_dir or cfg.data.get("slot_cache_dir")
+    if not sc_dir:
+        raise ValueError("--slot_cache_dir required for offline mode")
+    train_loader, val_loader = make_slot_dataloaders(
+        slot_cache_dir=sc_dir,
+        demo_files=demo_files,
+        history_frames=history_frames,
+        pred_frames=pred_cfg["pred_frames"],
+        frameskip=cfg.data.frameskip,
+        batch_size=cfg.data.batch_size,
+        num_workers=cfg.data.num_workers,
+        val_fraction=cfg.data.val_fraction,
+        seed=cfg.data.seed,
+    )
+
+else:  # online
+    enc_cfg = OmegaConf.to_container(cfg.slot_encoder, resolve=True)
+    slot_encoder = build_slot_encoder(enc_cfg).to(device)
+    ema = EMAEncoder(slot_encoder, decay=cfg.target_encoder.get("ema_decay", 0.996))
+    ema.to(device)
+
+    train_loader, val_loader = make_libero100_dataloaders(
+        demo_files=demo_files,
+        history_frames=history_frames,
+        pred_frames=pred_cfg["pred_frames"],
+        frameskip=cfg.data.frameskip,
+        camera=cfg.data.get("camera", "agentview"),
+        image_size=cfg.data.get("image_size", 128),
+        batch_size=cfg.data.batch_size,
+        num_workers=cfg.data.num_workers,
+        val_fraction=cfg.data.val_fraction,
+        seed=cfg.data.seed,
+        normalize_actions=cfg.data.get("normalize_actions", False),
+    )
+
+# ── W&amp;B (optional) ────────────────────────────────────────────────────
+use_wandb = cfg.wandb.get("enable", False)
+if use_wandb:
+    import wandb
+    wandb.init(
+        project=cfg.wandb.get("project", "robo-jepa"),
+        entity=cfg.wandb.get("entity") or None,
+        name=cfg.wandb.get("name") or None,
+        config=OmegaConf.to_container(cfg, resolve=True),
+    )
+
+# ── Checkpointing &amp; loss log ──────────────────────────────────────────
+ckpt_dir = Path(cfg.training.checkpoint_dir)
+ckpt_dir.mkdir(parents=True, exist_ok=True)
+
+log_csv = ckpt_dir / "loss_log.csv"
+_csv_file = open(log_csv, "a", newline="")
+_csv_writer = csv.writer(_csv_file)
+if log_csv.stat().st_size == 0:
+    _csv_writer.writerow(["step", "train_loss", "future_loss", "hist_loss", "val_loss", "lr"])
+
+def _log_row(step, train_loss=None, future_loss=None, hist_loss=None, val_loss=None, lr=None):
+    _csv_writer.writerow([step, train_loss, future_loss, hist_loss, val_loss, lr])
+    _csv_file.flush()
+
+def _plot_loss():
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    steps, train_losses, val_steps, val_losses = [], [], [], []
+    with open(log_csv) as f:
+        for row in csv.DictReader(f):
+            s = int(row["step"])
+            if row["train_loss"]:
+                steps.append(s)
+                train_losses.append(float(row["train_loss"]))
+            if row["val_loss"]:
+                val_steps.append(s)
+                val_losses.append(float(row["val_loss"]))
+    fig, ax = plt.subplots(figsize=(10, 4))
+    ax.plot(steps, train_losses, alpha=0.6, linewidth=0.8, label="train")
+    if val_losses:
+        ax.plot(val_steps, val_losses, "o-", linewidth=1.5, markersize=4, label="val")
+    ax.set_xlabel("step")
+    ax.set_ylabel("MSE loss")
+    ax.set_title("C-JEPA training loss")
+    ax.legend()
+    ax.grid(True, alpha=0.3)
+    fig.tight_layout()
+    fig.savefig(ckpt_dir / "loss_curve.png", dpi=120)
+    plt.close(fig)
+
+def save_checkpoint(step):
+    ckpt = {
+        "step": step,
+        "predictor": predictor.state_dict(),
+        "optimizer": opt.state_dict(),
+        "scheduler": scheduler.state_dict(),
+    }
+    torch.save(ckpt, ckpt_dir / f"ckpt_step{step:07d}.pt")
+    print(f"  Saved checkpoint at step {step}")
+
+# ── Resume ────────────────────────────────────────────────────────────
+start_step = 0
+if resume_from:
+    ckpt = torch.load(resume_from, map_location=device)
+    predictor.load_state_dict(ckpt["predictor"])
+    opt.load_state_dict(ckpt["optimizer"])
+    if "scheduler" in ckpt:
+        scheduler.load_state_dict(ckpt["scheduler"])
+    else:
+        # Old checkpoint without scheduler state: fast-forward manually
+        for _ in range(ckpt["step"]):
+            scheduler.step()
+    start_step = ckpt["step"]
+    print(f"  Resumed from {resume_from} at step {start_step}")
+
+# ── Training loop ─────────────────────────────────────────────────────
+step = start_step
+log_every  = cfg.training.get("log_every_n_steps", 50)
+val_every  = cfg.training.get("val_every_n_steps", 1000)
+save_every = cfg.training.get("save_every_n_steps", 5000)
+grad_clip  = cfg.training.get("grad_clip", 1.0)
+use_amp    = cfg.training.get("use_amp", True) and device == "cuda"
+_autocast_dtype = torch.bfloat16 if use_amp else torch.float32
+
+t0 = time.time()
+predictor.train()
+
+while step &lt; total_steps:
+    for batch in train_loader:
+        if step &gt;= total_steps:
+            break
+
+        opt.zero_grad()
+        # Slot encoding always in fp32 (GRU doesn't support bf16)
+        if mode == "online":
+            with torch.no_grad():
+                ctx_slots, tgt_slots, ctx_actions = encode_slots_fp32(
+                    batch, slot_encoder, ema, device, history_frames
+                )
+            ema.update()
+        # Predictor forward in bf16
+        with torch.cuda.amp.autocast(enabled=use_amp, dtype=_autocast_dtype):
+            if mode == "offline":
+                info = offline_step(batch, predictor, device, history_frames)
+            else:
+                info = online_step(ctx_slots, tgt_slots, ctx_actions, predictor)
+
+        loss = info["loss"]
+        if not torch.isfinite(loss):
+            print(f"WARNING: non-finite loss ({loss.item()}) at step {step}, skipping batch")
+            opt.zero_grad()
+            step += 1
+            continue
+        scaler.scale(loss).backward()
+        scaler.unscale_(opt)
+        nn.utils.clip_grad_norm_(predictor.parameters(), grad_clip)
+        scaler.step(opt)
+        scaler.update()
+        scheduler.step()
+
+        step += 1
+
+        if step % log_every == 0:
+            lr = scheduler.get_last_lr()[0]
+            elapsed = time.time() - t0
+            print(f"step={step:6d}  loss={loss.item():.4f}  "
+                  f"future={info['future_loss'].item():.4f}  "
+                  f"hist={info['history_loss'].item():.4f}  "
+                  f"lr={lr:.2e}  t={elapsed:.0f}s")
+            _log_row(step, train_loss=loss.item(),
+                     future_loss=info["future_loss"].item(),
+                     hist_loss=info["history_loss"].item(), lr=lr)
+            if use_wandb:
+                import wandb
+                wandb.log({"loss": loss.item(), "lr": lr,
+                           "future_loss": info["future_loss"].item()}, step=step)
+
+        if step % val_every == 0:
+            predictor.eval()
+            val_losses = []
+            with torch.no_grad():
+                for vbatch in val_loader:
+                    if mode == "online":
+                        vctx, vtgt, vact = encode_slots_fp32(
+                            vbatch, slot_encoder, ema, device, history_frames
+                        )
+                    with torch.cuda.amp.autocast(enabled=use_amp, dtype=_autocast_dtype):
+                        if mode == "offline":
+                            vi = offline_step(vbatch, predictor, device, history_frames)
+                        else:
+                            vi = online_step(vctx, vtgt, vact, predictor)
+                    val_losses.append(vi["loss"].item())
+                    if len(val_losses) &gt;= 50:
+                        break
+            val_loss = sum(val_losses) / len(val_losses)
+            print(f"  [val] step={step}  val_loss={val_loss:.4f}")
+            _log_row(step, val_loss=val_loss)
+            _plot_loss()
+            if use_wandb:
+                import wandb
+                wandb.log({"val_loss": val_loss}, step=step)
+            predictor.train()
+
+        if step % save_every == 0:
+            save_checkpoint(step)
+
+save_checkpoint(step)
+print(f"Training complete. {step} steps, {time.time()-t0:.0f}s elapsed.")
+if use_wandb:
+    import wandb
+    wandb.finish()
+</code></pre>
+<p>def main():
+    p = argparse.ArgumentParser(description="Train Robo-JEPA on LIBERO-100")
+    p.add_argument("--config", default="configs/train/train_cjepa_libero.yaml")
+    p.add_argument("--mode", choices=["online", "offline"], default="online")
+    p.add_argument("--slot_cache_dir", default=None,
+                   help="Path to pre-extracted slot cache (required for offline mode)")
+    p.add_argument("--resume", default=None,
+                   help="Path to a checkpoint .pt file to resume training from")
+    p.add_argument("--checkpoint_dir", default=None,
+                   help="Override training.checkpoint_dir from config")
+    p.add_argument("--dummy", action="store_true",
+                   help="Run a dummy forward pass and exit (no data required)")
+    args = p.parse_args()</p>
+<pre><code>if args.dummy:
+    run_dummy()
+    return
+
+cfg = OmegaConf.load(args.config)
+if args.checkpoint_dir:
+    cfg.training.checkpoint_dir = args.checkpoint_dir
+
+train(args.config, args.mode, args.slot_cache_dir, resume_from=args.resume,
+      cfg_override=cfg)
+</code></pre>
+<p>if <strong>name</strong> == "<strong>main</strong>":
+    main()</p></div></div></div>
+<div class="message assistant" id="msg-2026-06-03T04-10-59-072Z"><div class="message-header"><span class="role-label">Assistant</span><a href="#msg-2026-06-03T04-10-59-072Z" class="timestamp-link"><time datetime="2026-06-03T04:10:59.072Z" data-timestamp="2026-06-03T04:10:59.072Z">2026-06-03T04:10:59.072Z</time></a></div><div class="message-content">
+<div class="thinking"><div class="thinking-label">Thinking</div></div></div></div>
+<div class="message assistant" id="msg-2026-06-03T04-11-00-491Z"><div class="message-header"><span class="role-label">Assistant</span><a href="#msg-2026-06-03T04-11-00-491Z" class="timestamp-link"><time datetime="2026-06-03T04:11:00.491Z" data-timestamp="2026-06-03T04:11:00.491Z">2026-06-03T04:11:00.491Z</time></a></div><div class="message-content">
+<div class="assistant-text"><p>This is a meaningful cross-check. I need to study the reference predictor and the action-conditioned / pre-extracted-slot training scripts in detail to compare functionality. Let me dig into the key files.</p></div></div></div>
+<div class="message assistant" id="msg-2026-06-03T04-11-02-560Z"><div class="message-header"><span class="role-label">Assistant</span><a href="#msg-2026-06-03T04-11-02-560Z" class="timestamp-link"><time datetime="2026-06-03T04:11:02.560Z" data-timestamp="2026-06-03T04:11:02.560Z">2026-06-03T04:11:02.560Z</time></a></div><div class="message-content">
+<div class="tool-use bash-tool" data-tool-id="toolu_01BFZKt1hSpsypcMREYrhJ8D">
+<div class="tool-header"><span class="tool-icon">$</span> Bash</div>
+<div class="tool-description">Inspect predictor structure</div><div class="truncatable"><div class="truncatable-content"><pre class="bash-command">cd /Users/zubincarvalho/cjepa/src; echo &#34;===== cjepa_predictor.py (lines) =====&#34;; wc -l cjepa_predictor.py; echo &#34;===== grep class/def in cjepa_predictor =====&#34;; grep -n &#34;class \|def \|normalize\|ema\|EMA\|cosine\|norm(&#34; cjepa_predictor.py</pre></div><button class="expand-btn">Show more</button></div>
+</div></div></div>
+<div class="message tool-reply" id="msg-2026-06-03T04-11-04-331Z"><div class="message-header"><span class="role-label">Tool reply</span><a href="#msg-2026-06-03T04-11-04-331Z" class="timestamp-link"><time datetime="2026-06-03T04:11:04.331Z" data-timestamp="2026-06-03T04:11:04.331Z">2026-06-03T04:11:04.331Z</time></a></div><div class="message-content"><div class="tool-result"><div class="truncatable"><div class="truncatable-content"><pre>===== cjepa_predictor.py (lines) =====
+     372 cjepa_predictor.py
+===== grep class/def in cjepa_predictor =====
+7:class NonCausalTransformer(nn.Module):
+11:    def __init__(self, dim, depth, heads, dim_head, mlp_dim, dropout=0.0):
+30:    def forward(self, x, return_attention=False):
+43:            return self.norm(x), attn_weights_list
+44:        return self.norm(x)
+46:class MaskedSlotPredictor(nn.Module):
+47:    def __init__(
+93:    def get_mask_indices(self, batch_size, device):
+111:    def prepare_input(self, x):
+191:        # - Masked slots at t &gt;= 1 remain as &quot;Query Input&quot;.
+192:        # - Unmasked slots at t &gt;= T_hist (Future) remain as &quot;Query Input&quot;.
+197:    def inference(self, x):
+233:    def attention_probing(self, x, layer_idx=-1):
+249:                Values: (B, T_total, S) normalized attention scores (what that token attends to)
+300:    def forward(self, x):
+328:class MaskedSlot_AP_Predictor(MaskedSlotPredictor):
+329:    def __init__(
+360:    def get_mask_indices(self, batch_size, device):</pre></div><button class="expand-btn">Show more</button></div></div></div></div>
+<div class="message assistant" id="msg-2026-06-03T04-11-06-572Z"><div class="message-header"><span class="role-label">Assistant</span><a href="#msg-2026-06-03T04-11-06-572Z" class="timestamp-link"><time datetime="2026-06-03T04:11:06.572Z" data-timestamp="2026-06-03T04:11:06.572Z">2026-06-03T04:11:06.572Z</time></a></div><div class="message-content">
+<div class="tool-use" data-tool-id="toolu_01E1ErAwQz6BimzGkAummAbf"><div class="tool-header"><span class="tool-icon">⚙</span> Read</div><div class="truncatable"><div class="truncatable-content"><pre class="json">{
+  &#34;file_path&#34;: &#34;/Users/zubincarvalho/cjepa/src/cjepa_predictor.py&#34;,
+  &#34;offset&#34;: 46,
+  &#34;limit&#34;: 120
+}</pre></div><button class="expand-btn">Show more</button></div></div></div></div>
+<div class="message tool-reply" id="msg-2026-06-03T04-11-06-580Z"><div class="message-header"><span class="role-label">Tool reply</span><a href="#msg-2026-06-03T04-11-06-580Z" class="timestamp-link"><time datetime="2026-06-03T04:11:06.580Z" data-timestamp="2026-06-03T04:11:06.580Z">2026-06-03T04:11:06.580Z</time></a></div><div class="message-content"><div class="tool-result"><div class="truncatable"><div class="truncatable-content"><pre>46	class MaskedSlotPredictor(nn.Module):
+47	    def __init__(
+48	        self,
+49	        num_slots: int,             # Total number of slots per frame
+50	        slot_dim: int = 64,
+51	        history_frames: int = 3,    # Number of input frames
+52	        pred_frames: int = 1,       # Number of future frames to predict
+53	        num_masked_slots: int = 2,  # N slots to mask (context masking)
+54	        seed: int = 42,             # Random seed for masking
+55	        depth: int = 6,
+56	        heads: int = 8,
+57	        dim_head: int = 64,
+58	        mlp_dim: int = 2048,
+59	        dropout: float = 0.1,
+60	    ):
+61	        super().__init__()
+62	        self.num_slots = num_slots
+63	        self.slot_dim = slot_dim
+64	        self.history_frames = history_frames
+65	        self.pred_frames = pred_frames
+66	        self.total_frames = history_frames + pred_frames
+67	        self.num_masked_slots = num_masked_slots
+68	        self.seed = seed
+69	        
+70	        # 1. Learnable Mask Token (Query Base)
+71	        # Represents the center of the manifold for any missing data
+72	        self.mask_token = nn.Parameter(torch.zeros(1, 1, slot_dim))
+73	        nn.init.trunc_normal_(self.mask_token, std=0.02)
+74	        
+75	        # 2. Time Positional Embedding
+76	        # Shared across all slots, distinct for each timestep (0 to T_total)
+77	        self.time_pos_embed = nn.Parameter(torch.randn(1, self.total_frames, 1, slot_dim))
+78	        
+79	        # 3. ID Projector (The &quot;Anchor&quot; mechanism)
+80	        # Projects the t=0 latent (feature) into a Query (instruction)
+81	        # &quot;Here is what this object looked like at start, predict its future/history.&quot;
+82	        self.id_projector = nn.Linear(slot_dim, slot_dim)
+83	
+84	        # 4. Backbone (Non-Causal Transformer)
+85	        self.transformer = NonCausalTransformer(
+86	            dim=slot_dim, depth=depth, heads=heads, 
+87	            dim_head=dim_head, mlp_dim=mlp_dim, dropout=dropout
+88	        )
+89	        
+90	        # 5. Output Head
+91	        self.to_out = nn.Linear(slot_dim, slot_dim)
+92	
+93	    def get_mask_indices(self, batch_size, device):
+94	        &quot;&quot;&quot;
+95	        Selects N slots to be masked per sample (or shared across batch).
+96	        Here, we implement shared masking across the batch for simplicity, 
+97	        but it can be easily made per-sample.
+98	        &quot;&quot;&quot;
+99	        rng = np.random.RandomState(self.seed)
+100	        
+101	        # Select N indices out of num_slots
+102	        masked_indices = rng.choice(self.num_slots, self.num_masked_slots, replace=False)
+103	        
+104	        # Create boolean mask for logic (True = Masked/Target, False = Visible/Context)
+105	        # This is strictly about &quot;Slot&quot; masking. Time masking logic is handled in prepare_input.
+106	        is_slot_masked = torch.zeros(self.num_slots, dtype=torch.bool, device=device)
+107	        is_slot_masked[masked_indices] = True
+108	        
+109	        return is_slot_masked, torch.from_numpy(masked_indices).to(device)
+110	
+111	    def prepare_input(self, x):
+112	        &quot;&quot;&quot;
+113	        Constructs the input sequence for the Transformer.
+114	        
+115	        Logic:
+116	        - t=0: ALWAYS Visible (Identity Anchor).
+117	        - Masked Slots (Target): Visible at t=0, Masked at t=1 ~ T_total.
+118	        - Unmasked Slots (Context): Visible at t=0 ~ T_hist, Masked at Future.
+119	        
+120	        Args:
+121	            x: (B, T_hist, S, D) - Ground Truth History
+122	        Returns:
+123	            full_input: (B, T_total, S, D)
+124	            mask_indices: indices of slots that were masked
+125	        &quot;&quot;&quot;
+126	        B, T_hist, S, D = x.shape
+127	        T_total = self.total_frames
+128	        device = x.device
+129	        
+130	        # 1. Get Mask Indices
+131	        if self.num_masked_slots &gt; 0 :
+132	            is_slot_masked, masked_indices = self.get_mask_indices(B, device)
+133	        else:
+134	            masked_indices = torch.tensor([], dtype=torch.long, device=device)
+135	        
+136	        # 2. Prepare Base Components
+137	        # Anchors: First frame of all slots (B, S, D)
+138	        anchors = x[:, 0, :, :] 
+139	        
+140	        # Project anchors to create Identity Queries (B, S, D)
+141	        anchor_queries = self.id_projector(anchors)
+142	        
+143	        # 3. Construct the &quot;Query Grid&quot; (Default for everything)
+144	        # Shape: (B, T_total, S, D)
+145	        # Base = MaskToken + TimePE + AnchorQuery
+146	        # This represents &quot;Predict the state of [Anchor] at [Time]&quot;
+147	        
+148	        # Expand dims for broadcasting
+149	        # MaskToken: (1, 1, 1, D) -&gt; (B, T, S, D)
+150	        tokens_grid = self.mask_token.expand(B, T_total, S, D)
+151	        
+152	        # TimePE: (1, T, 1, D) -&gt; (B, T, S, D)
+153	        pos_grid = self.time_pos_embed.expand(B, T_total, S, D)
+154	        
+155	        # AnchorQueries: (B, 1, S, D) -&gt; (B, T, S, D)
+156	        anchor_grid = anchor_queries.unsqueeze(1).expand(B, T_total, S, D)
+157	        
+158	        # Full Query Input
+159	        query_input = tokens_grid + pos_grid + anchor_grid
+160	
+161	        # 4. Construct the &quot;Real Data Grid&quot; (Only available for history)
+162	        # We start by cloning the query input, then overwrite visible parts with real data.
+163	        final_input = query_input.clone()
+164	        
+165	        # --- Overwrite Logic ---</pre></div><button class="expand-btn">Show more</button></div></div></div></div>
+<div class="message assistant" id="msg-2026-06-03T04-11-10-630Z"><div class="message-header"><span class="role-label">Assistant</span><a href="#msg-2026-06-03T04-11-10-630Z" class="timestamp-link"><time datetime="2026-06-03T04:11:10.630Z" data-timestamp="2026-06-03T04:11:10.630Z">2026-06-03T04:11:10.630Z</time></a></div><div class="message-content">
+<div class="thinking"><div class="thinking-label">Thinking</div></div></div></div>
+<div class="message tool-reply" id="msg-2026-06-03T04-11-11-913Z"><div class="message-header"><span class="role-label">Tool reply</span><a href="#msg-2026-06-03T04-11-11-913Z" class="timestamp-link"><time datetime="2026-06-03T04:11:11.913Z" data-timestamp="2026-06-03T04:11:11.913Z">2026-06-03T04:11:11.913Z</time></a></div><div class="message-content"><div class="tool-result"><div class="truncatable"><div class="truncatable-content"><pre>300	    def forward(self, x):
+301	        &quot;&quot;&quot;
+302	        Args:
+303	            x: (B, T_hist, S, D)
+304	            return_indices: If True, returns the indices of masked slots.
+305	        &quot;&quot;&quot;
+306	        B, T_hist, S, D = x.shape
+307	        
+308	        # 1. Prepare Input (Mix of Real Data and Queries)
+309	        x_input, masked_indices = self.prepare_input(x) # (B, T_total, S, D)
+310	        
+311	        # 2. Flatten for Transformer: (B, T*S, D)
+312	        x_flat = rearrange(x_input, &#x27;b t s d -&gt; b (t s) d&#x27;)
+313	        
+314	        # 3. Non-Causal Full Attention
+315	        # Every token (History, Future, Masked, Unmasked) attends to every other token.
+316	        out_flat = self.transformer(x_flat)
+317	        
+318	        # 4. Unflatten
+319	        out = rearrange(out_flat, &#x27;b (t s) d -&gt; b t s d&#x27;, t=self.total_frames, s=S)
+320	        
+321	        # 5. Output Projection
+322	        out = self.to_out(out)
+323	
+324	        return out, masked_indices
+325	
+326	
+327	
+328	class MaskedSlot_AP_Predictor(MaskedSlotPredictor):
+329	    def __init__(
+330	        self,
+331	        num_slots: int,             # Total number of slots per frame
+332	        slot_dim: int = 64,
+333	        history_frames: int = 3,    # Number of input frames
+334	        pred_frames: int = 1,       # Number of future frames to predict
+335	        num_masked_slots: int = 2,  # N slots to mask (context masking)
+336	        seed: int = 42,             # Random seed for masking
+337	        depth: int = 6,
+338	        heads: int = 8,
+339	        dim_head: int = 64,
+340	        mlp_dim: int = 2048,
+341	        dropout: float = 0.1,
+342	        future_action_conditioning: bool = False,  # If True, includes action conditioning in future frames
+343	    ):
+344	        super().__init__(
+345	            num_slots=num_slots,
+346	            slot_dim=slot_dim,
+347	            history_frames=history_frames,
+348	            pred_frames=pred_frames,
+349	            num_masked_slots=num_masked_slots,
+350	            seed=seed,
+351	            depth=depth,
+352	            heads=heads,
+353	            dim_head=dim_head,
+354	            mlp_dim=mlp_dim,
+355	            dropout=dropout,
+356	        )
+357	
+358	        self.future_action_conditioning = future_action_conditioning
+359	
+360	    def get_mask_indices(self, batch_size, device):
+361	        rng = np.random.RandomState(self.seed)
+362	        
+363	        # Select N indices out of num_slots
+364	        masked_indices = rng.choice(self.num_slots-2, self.num_masked_slots, replace=False) # excluding the last 2 slots: proprio and action
+365	        
+366	        # Create boolean mask for logic (True = Masked/Target, False = Visible/Context)
+367	        # This is strictly about &quot;Slot&quot; masking. Time masking logic is handled in prepare_input.
+368	        is_slot_masked = torch.zeros(self.num_slots, dtype=torch.bool, device=device)
+369	        is_slot_masked[masked_indices] = True
+370	        
+371	        return is_slot_masked, torch.from_numpy(masked_indices).to(device)</pre></div><button class="expand-btn">Show more</button></div></div></div></div>
+<div class="message assistant" id="msg-2026-06-03T04-11-11-903Z"><div class="message-header"><span class="role-label">Assistant</span><a href="#msg-2026-06-03T04-11-11-903Z" class="timestamp-link"><time datetime="2026-06-03T04:11:11.903Z" data-timestamp="2026-06-03T04:11:11.903Z">2026-06-03T04:11:11.903Z</time></a></div><div class="message-content">
+<div class="tool-use" data-tool-id="toolu_012AYCuxLVHqpVPSNEYxkVFM"><div class="tool-header"><span class="tool-icon">⚙</span> Read</div><div class="truncatable"><div class="truncatable-content"><pre class="json">{
+  &#34;file_path&#34;: &#34;/Users/zubincarvalho/cjepa/src/cjepa_predictor.py&#34;,
+  &#34;offset&#34;: 300,
+  &#34;limit&#34;: 72
+}</pre></div><button class="expand-btn">Show more</button></div></div></div></div>
+<div class="message assistant" id="msg-2026-06-03T04-11-15-954Z"><div class="message-header"><span class="role-label">Assistant</span><a href="#msg-2026-06-03T04-11-15-954Z" class="timestamp-link"><time datetime="2026-06-03T04:11:15.954Z" data-timestamp="2026-06-03T04:11:15.954Z">2026-06-03T04:11:15.954Z</time></a></div><div class="message-content">
+<div class="thinking"><div class="thinking-label">Thinking</div></div></div></div>
+<div class="message assistant" id="msg-2026-06-03T04-11-18-209Z"><div class="message-header"><span class="role-label">Assistant</span><a href="#msg-2026-06-03T04-11-18-209Z" class="timestamp-link"><time datetime="2026-06-03T04:11:18.209Z" data-timestamp="2026-06-03T04:11:18.209Z">2026-06-03T04:11:18.209Z</time></a></div><div class="message-content">
+<div class="tool-use bash-tool" data-tool-id="toolu_01GaXf7aUfbjLQv6KVRe9JTg">
+<div class="tool-header"><span class="tool-icon">$</span> Bash</div>
+<div class="tool-description">Grep key functional terms in pusht slot script</div><div class="truncatable"><div class="truncatable-content"><pre class="bash-command">cd /Users/zubincarvalho/cjepa/src/train; echo &#34;=== EMA / target / normalize / loss usage across scripts ===&#34;; grep -n &#34;ema\|EMA\|target_enc\|copy.deepcopy\|momentum\|normalize\|\.norm(\|F.mse\|mse_loss\|cosine\|stop_grad\|detach\|hungarian\|future_loss\|history_loss\|loss =&#34; train_causalwm_from_pusht_slot.py</pre></div><button class="expand-btn">Show more</button></div>
+</div></div></div>
+<div class="message tool-reply" id="msg-2026-06-03T04-11-18-271Z"><div class="message-header"><span class="role-label">Tool reply</span><a href="#msg-2026-06-03T04-11-18-271Z" class="timestamp-link"><time datetime="2026-06-03T04:11:18.271Z" data-timestamp="2026-06-03T04:11:18.271Z">2026-06-03T04:11:18.271Z</time></a></div><div class="message-content"><div class="tool-result"><div class="truncatable"><div class="truncatable-content"><pre>=== EMA / target / normalize / loss usage across scripts ===
+34:from src.custom_codes.hungarian import hungarian_matching_loss_with_proprio
+174:        use_hungarian = cfg.get(&quot;use_hungarian_matching&quot;, False)
+175:        hungarian_cost_type = cfg.get(&quot;hungarian_cost_type&quot;, &quot;mse&quot;)
+186:            loss_masked_history = F.mse_loss(
+188:                gt_history[:, :, mask_indices, :pixels_dim].detach()
+192:            if use_hungarian:
+194:                hungarian_result = hungarian_matching_loss_with_proprio(
+196:                    target=target_embedding.detach(),
+199:                    cost_type=hungarian_cost_type,
+202:                loss_future = hungarian_result[&quot;pixels_loss&quot;]
+208:                    batch[&quot;proprio_loss&quot;] = hungarian_result[&quot;proprio_loss&quot;]
+209:                    batch[&quot;loss&quot;] = batch[&quot;loss&quot;] + hungarian_result[&quot;proprio_loss&quot;]
+213:                    direct_mse_future = F.mse_loss(
+214:                        pred_future[..., :pixels_dim].detach(),
+215:                        target_embedding[..., :pixels_dim].detach()
+217:                    batch[&quot;direct_mse_future_loss&quot;] = direct_mse_future
+220:                        direct_mse_proprio = F.mse_loss(
+221:                            pred_future[..., pixels_dim:pixels_dim + proprio_dim].detach(),
+222:                            target_embedding[..., pixels_dim:pixels_dim + proprio_dim].detach(),
+227:                loss_future = F.mse_loss(
+229:                    target_embedding[..., :pixels_dim].detach()
+238:                    proprio_loss = F.mse_loss(
+240:                        target_embedding[..., pixels_dim:pixels_dim + proprio_dim].detach(),
+249:            if use_hungarian:
+251:                hungarian_result = hungarian_matching_loss_with_proprio(
+253:                    target=target_embedding.detach(),
+256:                    cost_type=hungarian_cost_type,
+259:                loss_future = hungarian_result[&quot;pixels_loss&quot;]
+264:                    batch[&quot;proprio_loss&quot;] = hungarian_result[&quot;proprio_loss&quot;]
+265:                    batch[&quot;loss&quot;] = batch[&quot;loss&quot;] + hungarian_result[&quot;proprio_loss&quot;]
+269:                    direct_mse_future = F.mse_loss(
+270:                        pred_future[..., :pixels_dim].detach(),
+271:                        target_embedding[..., :pixels_dim].detach()
+273:                    batch[&quot;direct_mse_future_loss&quot;] = direct_mse_future
+276:                        direct_mse_proprio = F.mse_loss(
+277:                            pred_future[..., pixels_dim:pixels_dim + proprio_dim].detach(),
+278:                            target_embedding[..., pixels_dim:pixels_dim + proprio_dim].detach(),
+282:                loss_future = F.mse_loss(
+284:                    target_embedding[..., :pixels_dim].detach()
+290:                    proprio_loss = F.mse_loss(
+292:                        target_embedding[..., pixels_dim:pixels_dim + proprio_dim].detach(),
+309:        losses_dict = {f&quot;{prefix}{k}&quot;: v.detach() for k, v in batch.items() if &quot;loss&quot; in k}</pre></div><button class="expand-btn">Show more</button></div></div></div></div>
+<div class="message assistant" id="msg-2026-06-03T04-11-20-349Z"><div class="message-header"><span class="role-label">Assistant</span><a href="#msg-2026-06-03T04-11-20-349Z" class="timestamp-link"><time datetime="2026-06-03T04:11:20.349Z" data-timestamp="2026-06-03T04:11:20.349Z">2026-06-03T04:11:20.349Z</time></a></div><div class="message-content">
+<div class="assistant-text"><p>Let me read the actual training-step / loss section of the pusht slot reference script and the model's loss interface.</p></div></div></div>
+<div class="message assistant" id="msg-2026-06-03T04-11-21-075Z"><div class="message-header"><span class="role-label">Assistant</span><a href="#msg-2026-06-03T04-11-21-075Z" class="timestamp-link"><time datetime="2026-06-03T04:11:21.075Z" data-timestamp="2026-06-03T04:11:21.075Z">2026-06-03T04:11:21.075Z</time></a></div><div class="message-content">
+<div class="tool-use" data-tool-id="toolu_01P37Mp4X85xYU7ymfm1GCe3"><div class="tool-header"><span class="tool-icon">⚙</span> Read</div><div class="truncatable"><div class="truncatable-content"><pre class="json">{
+  &#34;file_path&#34;: &#34;/Users/zubincarvalho/cjepa/src/train/train_causalwm_from_pusht_slot.py&#34;,
+  &#34;offset&#34;: 150,
+  &#34;limit&#34;: 160
+}</pre></div><button class="expand-btn">Show more</button></div></div></div></div>
+<div class="message tool-reply" id="msg-2026-06-03T04-11-21-094Z"><div class="message-header"><span class="role-label">Tool reply</span><a href="#msg-2026-06-03T04-11-21-094Z" class="timestamp-link"><time datetime="2026-06-03T04:11:21.094Z" data-timestamp="2026-06-03T04:11:21.094Z">2026-06-03T04:11:21.094Z</time></a></div><div class="message-content"><div class="tool-result"><div class="truncatable"><div class="truncatable-content"><pre>150	            # Tile proprio across slots
+151	            proprio_tiled = repeat(proprio_embed.unsqueeze(2), &quot;b t 1 d -&gt; b t p d&quot;, p=n_patches)
+152	            embedding = torch.cat([embedding, proprio_tiled], dim=-1)
+153	        if &quot;action&quot; in batch:
+154	            action = batch[&quot;action&quot;].float()  # (B, T, action_dim * frameskip)
+155	            action_embed = self.model.action_encoder(action)  # (B, T, action_embed_dim)
+156	            batch[&quot;action_embed&quot;] = action_embed
+157	            
+158	            # Tile action across slots
+159	            action_tiled = repeat(action_embed.unsqueeze(2), &quot;b t 1 d -&gt; b t p d&quot;, p=n_patches)
+160	            embedding = torch.cat([embedding, action_tiled], dim=-1)
+161	        
+162	        
+163	        batch[&quot;embed&quot;] = embedding  # (B, T, S, D_total)
+164	        
+165	        # Use history to predict next states
+166	        history_embed = embedding[:, :cfg.dinowm.history_size, :, :]  # (B, history_size, S, D_total)
+167	        
+168	        # Predict with masking
+169	        pred_output = self.model.predict(history_embed)
+170	        pixels_dim = pixels_embed.shape[-1]  # slot_dim
+171	        proprio_dim = batch[&quot;proprio_embed&quot;].shape[-1] if proprio_key is not None else 0
+172	        
+173	        # Get config for Hungarian matching
+174	        use_hungarian = cfg.get(&quot;use_hungarian_matching&quot;, False)
+175	        hungarian_cost_type = cfg.get(&quot;hungarian_cost_type&quot;, &quot;mse&quot;)
+176	
+177	        if len(pred_output[1]) &gt; 0:  # mask_indices available
+178	            pred_embedding, mask_indices = pred_output
+179	            target_embedding = embedding[:, cfg.dinowm.history_size:cfg.dinowm.history_size + cfg.dinowm.num_preds, :, :]
+180	            
+181	            pred_history = pred_embedding[:, :cfg.dinowm.history_size, :, :]
+182	            pred_future = pred_embedding[:, cfg.dinowm.history_size:cfg.dinowm.history_size + cfg.dinowm.num_preds, :, :]
+183	            
+184	            # Loss on masked slots in history (no Hungarian matching for history - slots are aligned)
+185	            gt_history = history_embed
+186	            loss_masked_history = F.mse_loss(
+187	                pred_history[:, :, mask_indices, :pixels_dim],
+188	                gt_history[:, :, mask_indices, :pixels_dim].detach()
+189	            )
+190	            
+191	            # Loss on future prediction - use Hungarian matching if enabled
+192	            if use_hungarian:
+193	                # Hungarian matching for future slots
+194	                hungarian_result = hungarian_matching_loss_with_proprio(
+195	                    pred=pred_future,
+196	                    target=target_embedding.detach(),
+197	                    pixels_dim=pixels_dim,
+198	                    proprio_dim=proprio_dim,
+199	                    cost_type=hungarian_cost_type,
+200	                    reduction=&quot;mean&quot;,
+201	                )
+202	                loss_future = hungarian_result[&quot;pixels_loss&quot;]
+203	                batch[&quot;loss_future&quot;] = loss_future
+204	                batch[&quot;loss_masked_history&quot;] = loss_masked_history
+205	                batch[&quot;loss&quot;] = loss_masked_history + loss_future
+206	                
+207	                if proprio_key is not None and proprio_dim &gt; 0:
+208	                    batch[&quot;proprio_loss&quot;] = hungarian_result[&quot;proprio_loss&quot;]
+209	                    batch[&quot;loss&quot;] = batch[&quot;loss&quot;] + hungarian_result[&quot;proprio_loss&quot;]
+210	                
+211	                # Log direct MSE for comparison (no gradient - for monitoring only)
+212	                with torch.no_grad():
+213	                    direct_mse_future = F.mse_loss(
+214	                        pred_future[..., :pixels_dim].detach(),
+215	                        target_embedding[..., :pixels_dim].detach()
+216	                    )
+217	                    batch[&quot;direct_mse_future_loss&quot;] = direct_mse_future
+218	                    
+219	                    if proprio_key is not None and proprio_dim &gt; 0:
+220	                        direct_mse_proprio = F.mse_loss(
+221	                            pred_future[..., pixels_dim:pixels_dim + proprio_dim].detach(),
+222	                            target_embedding[..., pixels_dim:pixels_dim + proprio_dim].detach(),
+223	                        )
+224	                        batch[&quot;direct_mse_proprio_loss&quot;] = direct_mse_proprio
+225	            else:
+226	                # Original direct MSE loss
+227	                loss_future = F.mse_loss(
+228	                    pred_future[..., :pixels_dim],
+229	                    target_embedding[..., :pixels_dim].detach()
+230	                )
+231	                
+232	                batch[&quot;loss_masked_history&quot;] = loss_masked_history
+233	                batch[&quot;loss_future&quot;] = loss_future
+234	                batch[&quot;loss&quot;] = loss_masked_history + loss_future
+235	                
+236	                # Add proprio loss if available
+237	                if proprio_key is not None:
+238	                    proprio_loss = F.mse_loss(
+239	                        pred_future[..., pixels_dim:pixels_dim + proprio_dim],
+240	                        target_embedding[..., pixels_dim:pixels_dim + proprio_dim].detach(),
+241	                    )
+242	                    batch[&quot;proprio_loss&quot;] = proprio_loss
+243	                    batch[&quot;loss&quot;] = batch[&quot;loss&quot;] + proprio_loss
+244	        else:
+245	            pred_embedding = pred_output[0]
+246	            pred_future = pred_embedding[:, cfg.dinowm.history_size:cfg.dinowm.history_size + cfg.dinowm.num_preds, :, :]
+247	            target_embedding = embedding[:, cfg.dinowm.history_size:cfg.dinowm.history_size + cfg.dinowm.num_preds, :, :]
+248	            
+249	            if use_hungarian:
+250	                # Hungarian matching for future slots
+251	                hungarian_result = hungarian_matching_loss_with_proprio(
+252	                    pred=pred_future,
+253	                    target=target_embedding.detach(),
+254	                    pixels_dim=pixels_dim,
+255	                    proprio_dim=proprio_dim,
+256	                    cost_type=hungarian_cost_type,
+257	                    reduction=&quot;mean&quot;,
+258	                )
+259	                loss_future = hungarian_result[&quot;pixels_loss&quot;]
+260	                batch[&quot;loss_future&quot;] = loss_future
+261	                batch[&quot;loss&quot;] = loss_future
+262	                
+263	                if proprio_key is not None and proprio_dim &gt; 0:
+264	                    batch[&quot;proprio_loss&quot;] = hungarian_result[&quot;proprio_loss&quot;]
+265	                    batch[&quot;loss&quot;] = batch[&quot;loss&quot;] + hungarian_result[&quot;proprio_loss&quot;]
+266	                
+267	                # Log direct MSE for comparison (no gradient - for monitoring only)
+268	                with torch.no_grad():
+269	                    direct_mse_future = F.mse_loss(
+270	                        pred_future[..., :pixels_dim].detach(),
+271	                        target_embedding[..., :pixels_dim].detach()
+272	                    )
+273	                    batch[&quot;direct_mse_future_loss&quot;] = direct_mse_future
+274	                    
+275	                    if proprio_key is not None and proprio_dim &gt; 0:
+276	                        direct_mse_proprio = F.mse_loss(
+277	                            pred_future[..., pixels_dim:pixels_dim + proprio_dim].detach(),
+278	                            target_embedding[..., pixels_dim:pixels_dim + proprio_dim].detach(),
+279	                        )
+280	                        batch[&quot;direct_mse_proprio_loss&quot;] = direct_mse_proprio
+281	            else:
+282	                loss_future = F.mse_loss(
+283	                    pred_future[..., :pixels_dim],
+284	                    target_embedding[..., :pixels_dim].detach()
+285	                )
+286	                batch[&quot;loss_future&quot;] = loss_future
+287	                batch[&quot;loss&quot;] = loss_future
+288	                
+289	                if proprio_key is not None:
+290	                    proprio_loss = F.mse_loss(
+291	                        pred_future[..., pixels_dim:pixels_dim + proprio_dim],
+292	                        target_embedding[..., pixels_dim:pixels_dim + proprio_dim].detach(),
+293	                    )
+294	                    batch[&quot;proprio_loss&quot;] = proprio_loss
+295	                    batch[&quot;loss&quot;] = batch[&quot;loss&quot;] + proprio_loss
+296	        
+297	        # Flatten predictions for RankMe monitoring
+298	        if isinstance(pred_output, tuple) and len(pred_output) &gt; 0:
+299	            B, T, S, D = pred_output[0].shape
+300	            pred_flat = pred_output[0].reshape(B * T, S * D)
+301	        else:
+302	            B, num_pred, S, D = pred_embedding.shape
+303	            pred_flat = pred_embedding.reshape(B * num_pred, S * D)
+304	        batch[&quot;predictor_embed&quot;] = pred_flat
+305	
+306	        
+307	        # Log losses
+308	        prefix = &quot;train/&quot; if self.training else &quot;val/&quot;
+309	        losses_dict = {f&quot;{prefix}{k}&quot;: v.detach() for k, v in batch.items() if &quot;loss&quot; in k}</pre></div><button class="expand-btn">Show more</button></div></div></div></div>
+<div class="message assistant" id="msg-2026-06-03T04-11-33-244Z"><div class="message-header"><span class="role-label">Assistant</span><a href="#msg-2026-06-03T04-11-33-244Z" class="timestamp-link"><time datetime="2026-06-03T04:11:33.244Z" data-timestamp="2026-06-03T04:11:33.244Z">2026-06-03T04:11:33.244Z</time></a></div><div class="message-content">
+<div class="thinking"><div class="thinking-label">Thinking</div></div></div></div>
+<div class="message assistant" id="msg-2026-06-03T04-11-36-662Z"><div class="message-header"><span class="role-label">Assistant</span><a href="#msg-2026-06-03T04-11-36-662Z" class="timestamp-link"><time datetime="2026-06-03T04:11:36.662Z" data-timestamp="2026-06-03T04:11:36.662Z">2026-06-03T04:11:36.662Z</time></a></div><div class="message-content">
+<div class="tool-use bash-tool" data-tool-id="toolu_0158HHABP9fVzqMpuxESWo8p">
+<div class="tool-header"><span class="tool-icon">$</span> Bash</div>
+<div class="tool-description">Check EMA usage and AP node action handling</div><div class="truncatable"><div class="truncatable-content"><pre class="bash-command">cd /Users/zubincarvalho/cjepa/src/train; echo &#34;=== EMA / deepcopy / momentum anywhere in train scripts? ===&#34;; grep -rn &#34;ema\|EMA\|deepcopy\|momentum\|target_encoder\|\.norm(\|normalize(&#34; . 2&gt;/dev/null | grep -v &#34;norm =&#34; | head -40; echo; echo &#34;=== how AP_node_pusht handles action as slot/node ===&#34;; grep -n &#34;action\|proprio\|num_slots\|extra\|append\|cat\|node&#34; train_causalwm_AP_node_pusht_slot.py | head -40</pre></div><button class="expand-btn">Show more</button></div>
+</div></div></div>
+<div class="message tool-reply" id="msg-2026-06-03T04-12-04-514Z"><div class="message-header"><span class="role-label">Tool reply</span><a href="#msg-2026-06-03T04-12-04-514Z" class="timestamp-link"><time datetime="2026-06-03T04:12:04.514Z" data-timestamp="2026-06-03T04:12:04.514Z">2026-06-03T04:12:04.514Z</time></a></div><div class="message-content"><div class="tool-result"><div class="truncatable"><div class="truncatable-content"><pre>=== EMA / deepcopy / momentum anywhere in train scripts? ===
+
+=== how AP_node_pusht handles action as slot/node ===
+20:from src.world_models.dinowm_causal_AP_node import CausalWM_AP
+23:from src.custom_codes.hungarian import hungarian_matching_loss_AP, hungarian_matching_loss_with_proprio
+38:    &quot;&quot;&quot;Setup dataset with pre-extracted slot representations.&quot;&quot;&quot;
+40:    # Load pre-extracted slot embeddings
+51:        action_dir=cfg.action_dir,
+52:        proprio_dir=cfg.proprio_dir,
+63:        action_dir=cfg.action_dir,
+64:        proprio_dir=cfg.proprio_dir,
+101:    Build world model: masked slot predictor with action/proprio encoders.
+104:    since we&#x27;re using pre-extracted slots. However, we create placeholder modules
+110:        Forward pass using pre-extracted slot embeddings.
+114:        proprio_key = &quot;proprio&quot; if &quot;proprio&quot; in batch else None
+117:        if proprio_key is not None:
+118:            batch[proprio_key] = torch.nan_to_num(batch[proprio_key], 0.0)
+119:        if &quot;action&quot; in batch:
+120:            batch[&quot;action&quot;] = torch.nan_to_num(batch[&quot;action&quot;], 0.0)
+122:        # Pre-extracted slots are already in the batch as &#x27;pixels_embed&#x27;
+124:        pixels_embed = batch[&quot;pixels_embed&quot;]  # Pre-extracted slots
+129:        # Encode action and proprio (still need to train these)
+132:        if proprio_key is not None:
+133:            proprio = batch[proprio_key].float()  # (B, T, proprio_dim)
+134:            proprio_embed = self.model.proprio_encoder(proprio)  # (B, T, proprio_embed_dim)
+135:            batch[&quot;proprio_embed&quot;] = proprio_embed
+137:            # Tile proprio across slots
+138:            proprio_tiled = proprio_embed.unsqueeze(2)
+139:            embedding = torch.cat([embedding, proprio_tiled], dim=2)
+140:        if &quot;action&quot; in batch:
+141:            action = batch[&quot;action&quot;].float()  # (B, T, action_dim * frameskip)
+142:            action_embed = self.model.action_encoder(action)  # (B, T, action_embed_dim)
+143:            batch[&quot;action_embed&quot;] = action_embed
+145:            # Tile action across slots
+146:            action_tiled = action_embed.unsqueeze(2)
+147:            embedding = torch.cat([embedding, action_tiled], dim=2)
+173:                pred_history[:, :, mask_indices,  :],          #  action/proprio slots already excluded
+174:                gt_history[:, :, mask_indices,  :].detach()    #  action/proprio slots already excluded when selecting mask_indices
+190:                if proprio_key is not None: # actually it is future proprio loss
+191:                    loss_proprio = F.mse_loss(
+195:                    batch[&#x27;proprio_loss&#x27;] = loss_proprio
+196:                    batch[&quot;loss&quot;] += loss_proprio
+200:                    direct_mse_future  = F.mse_loss(pred_future[:, :, :slot_num, :], target_embedding[:, :, :slot_num, :].detach()) # exclude action/proprio slots</pre></div><button class="expand-btn">Show more</button></div></div></div></div>
+<div class="message assistant" id="msg-2026-06-03T04-12-36-138Z"><div class="message-header"><span class="role-label">Assistant</span><a href="#msg-2026-06-03T04-12-36-138Z" class="timestamp-link"><time datetime="2026-06-03T04:12:36.138Z" data-timestamp="2026-06-03T04:12:36.138Z">2026-06-03T04:12:36.138Z</time></a></div><div class="message-content">
+<div class="thinking"><div class="thinking-label">Thinking</div></div></div></div>
+<div class="message assistant" id="msg-2026-06-03T04-12-37-055Z"><div class="message-header"><span class="role-label">Assistant</span><a href="#msg-2026-06-03T04-12-37-055Z" class="timestamp-link"><time datetime="2026-06-03T04:12:37.055Z" data-timestamp="2026-06-03T04:12:37.055Z">2026-06-03T04:12:37.055Z</time></a></div><div class="message-content">
+<div class="assistant-text"><p>I now have a thorough picture of the reference functionality. Let me confirm the adapter/data modules referenced in your script aren't part of this repo (so I frame the comparison correctly).</p></div></div></div>
+<div class="message assistant" id="msg-2026-06-03T04-12-38-457Z"><div class="message-header"><span class="role-label">Assistant</span><a href="#msg-2026-06-03T04-12-38-457Z" class="timestamp-link"><time datetime="2026-06-03T04:12:38.457Z" data-timestamp="2026-06-03T04:12:38.457Z">2026-06-03T04:12:38.457Z</time></a></div><div class="message-content">
+<div class="tool-use bash-tool" data-tool-id="toolu_01SvCZEwAo4Waoad6T8kw2BR">
+<div class="tool-header"><span class="tool-icon">$</span> Bash</div>
+<div class="tool-description">Check for adapter/data modules and hungarian signature</div><div class="truncatable"><div class="truncatable-content"><pre class="bash-command">cd /Users/zubincarvalho/cjepa; ls src/models 2&gt;/dev/null &amp;&amp; echo &#34;models exists&#34; || echo &#34;NO src/models dir&#34;; ls src/data 2&gt;/dev/null &amp;&amp; echo &#34;data exists&#34; || echo &#34;NO src/data dir&#34;; echo &#34;---hungarian sig---&#34;; grep -n &#34;def hungarian_matching_loss&#34; src/custom_codes/hungarian.py</pre></div><button class="expand-btn">Show more</button></div>
+</div></div></div>
+<div class="message tool-reply" id="msg-2026-06-03T04-12-51-101Z"><div class="message-header"><span class="role-label">Tool reply</span><a href="#msg-2026-06-03T04-12-51-101Z" class="timestamp-link"><time datetime="2026-06-03T04:12:51.101Z" data-timestamp="2026-06-03T04:12:51.101Z">2026-06-03T04:12:51.101Z</time></a></div><div class="message-content"><div class="tool-result"><div class="truncatable"><div class="truncatable-content"><pre>NO src/models dir
+NO src/data dir
+---hungarian sig---
+10:def hungarian_matching_loss_AP(
+108:def hungarian_matching_loss_with_proprio(</pre></div><button class="expand-btn">Show more</button></div></div></div></div>
+<div class="message assistant" id="msg-2026-06-03T04-12-53-956Z"><div class="message-header"><span class="role-label">Assistant</span><a href="#msg-2026-06-03T04-12-53-956Z" class="timestamp-link"><time datetime="2026-06-03T04:12:53.956Z" data-timestamp="2026-06-03T04:12:53.956Z">2026-06-03T04:12:53.956Z</time></a></div><div class="message-content">
+<div class="thinking"><div class="thinking-label">Thinking</div></div></div></div>
+<div class="message assistant" id="msg-2026-06-03T04-13-20-272Z"><div class="message-header"><span class="role-label">Assistant</span><a href="#msg-2026-06-03T04-13-20-272Z" class="timestamp-link"><time datetime="2026-06-03T04:13:20.272Z" data-timestamp="2026-06-03T04:13:20.272Z">2026-06-03T04:13:20.272Z</time></a></div><div class="message-content">
+<div class="assistant-text"><p>Confirmed — your <code>src/models/*</code> and <code>src/data/*</code> are from your own LIBERO repo, not this reference repo. So I'm comparing your <code>train_cjepa_libero.py</code> against this repo's reference scripts (<code>train_causalwm_from_pusht_slot.py</code>, <code>_AP_node_*</code>, and <code>cjepa_predictor.py</code>). Here's the functional cross-check.</p>
+<h2>What matches the reference ✅</h2>
+<table>
+<thead>
+<tr>
+<th>Aspect</th>
+<th>Reference</th>
+<th>Your script</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Two-mode design</strong></td>
+<td>Split across files: pixels (<code>train_causalwm.py</code>) vs pre-extracted slots (<code>train_causalwm_from_*_slot.py</code>)</td>
+<td>Unified <code>--mode online/offline</code></td>
+</tr>
+<tr>
+<td><strong>Loss = history + future</strong></td>
+<td><code>loss = loss_masked_history + loss_future</code></td>
+<td><code>future_loss + history_loss</code></td>
+</tr>
+<tr>
+<td><strong>Stop-gradient on target</strong></td>
+<td>every target is <code>.detach()</code>ed</td>
+<td>(assumed inside <code>training_step</code>)</td>
+</tr>
+<tr>
+<td><strong>Action conditioning</strong></td>
+<td>action tiled &amp; concatenated onto slots</td>
+<td><code>actions=context_actions</code> passed to predictor</td>
+</tr>
+<tr>
+<td><strong>Frozen slot encoder</strong></td>
+<td>encoder + slot-attention frozen</td>
+<td>encoded under <code>torch.no_grad()</code>, not in optimizer</td>
+</tr>
+<tr>
+<td><strong>History masking</strong></td>
+<td>loss on <code>mask_indices</code> only in history</td>
+<td>(assumed inside <code>training_step</code>)</td>
+</tr>
+</tbody>
+</table>
+<h2>Functional divergences ⚠️ — worth scrutinizing</h2>
+<p><strong>1. EMA target encoder is dead code (online mode).</strong>
+The reference has <strong>no EMA anywhere</strong> — the target is simply the <em>same frozen encoder's</em> output, detached. In your script the <code>slot_encoder</code> is encoded under <code>torch.no_grad()</code> and is <strong>not</strong> in the optimizer (<code>build_optimizer(predictor, ...)</code> → only predictor params). So the online encoder weights never change → <code>ema.update()</code> keeps <code>target == online</code> forever. The <code>EMAEncoder</code> therefore does nothing functionally; it just doubles encoder memory. This is consistent with the reference's <em>result</em> (frozen target) but adds inert complexity. Either:
+   - Drop EMA and encode the target with the same frozen encoder (matches reference), <strong>or</strong>
+   - If you actually intend representation learning, put <code>slot_encoder</code> in the optimizer and remove <code>no_grad</code> — <em>then</em> EMA becomes meaningful (and you'd diverge intentionally from the reference, which never trains the encoder).</p>
+<p><strong>2. L2 slot normalization — not in the reference.</strong>
+The reference feeds <strong>raw</strong> slots and does raw MSE (<code>F.mse_loss(pred_future[..., :pixels_dim], target.detach())</code>). VideoSAUR slots with norm ≈6 are matched at their true magnitude. Your <code>normalize_slots</code> projects to the unit sphere, so your predictor only learns <em>direction</em>. This is a legitimate choice for cosine-sim eval, but it means:
+   - Your loss scale &amp; dynamics are <strong>not comparable</strong> to the reference.
+   - Checkpoints are <strong>not interchangeable</strong> (reference downstream code expects raw-magnitude slots — see the "identical checkpoint format" comment in <code>train_causalwm_from_pusht_slot.py</code>).
+   - You compute <code>mean_norm</code> but discard it (<code>, _</code>). If you ever decode/rollout, you must rescale — verify your inference path does.</p>
+<p><strong>3. Action injection mechanism — confirm which the adapter uses.</strong> The reference has <em>two distinct</em> strategies, and they're not equivalent:
+   - <code>from_pusht_slot.py</code>: action concatenated on the <strong>feature dim</strong> (<code>dim=-1</code>, D grows; loss sliced to <code>:pixels_dim</code>).
+   - <code>AP_node.py</code>: action concatenated as <strong>extra slots/nodes</strong> (<code>dim=2</code>, num_slots grows; <code>MaskedSlot_AP_Predictor.get_mask_indices</code> excludes the last 2 slots).</p>
+<p>Check which one <code>RoboJEPAPredictor</code> implements and that masking excludes the action slot accordingly — getting this wrong silently leaks/masks the action.</p>
+<p><strong>4. No Hungarian matching.</strong> Reference future loss optionally uses <code>hungarian_matching_loss_with_proprio</code> (slots are permutation-invariant across frames). Your script uses positional MSE only. That's fine <strong>if</strong> your slot encoder produces temporally-consistent (tracked) slots — VideoSAUR does, so this is likely OK — but it's an assumption the reference makes configurable. Worth noting.</p>
+<h2>Minor / mechanical (not behavioral mismatches)</h2>
+<ul>
+<li><strong><code>scaler</code> is inert but harmless.</strong> <code>GradScaler(enabled=False)</code> + bf16 — correct (bf16 needs no loss scaling). The <code>scaler.scale/unscale_/step/update</code> calls are all no-ops; could simplify to plain <code>loss.backward()</code> + <code>opt.step()</code>, but functionally fine.</li>
+<li><strong><code>amp_dtype</code> defined then unused</strong> (you recompute <code>_autocast_dtype</code> later). Cosmetic.</li>
+<li><strong>Val loop caps at 50 batches</strong> — reference validates the full set. Fine for monitoring, just know val_loss is a sample.</li>
+</ul>
+<h2>Bottom line</h2>
+<p>The <strong>core learning task matches</strong>: masked object-centric predictor, history+future MSE with detached targets, frozen slot encoder, action conditioning. The two substantive divergences are <strong>(1) the EMA target encoder (currently inert dead code given the frozen encoder)</strong> and <strong>(2) L2 slot normalization (reference uses raw slots, breaking loss-scale and checkpoint comparability)</strong>. Neither is a bug per se, but both mean your runs aren't apples-to-apples with the reference unless intentional. The highest-priority verification is <strong>#3 (action injection + masking in your adapter)</strong>, since that's the one place a silent correctness bug could hide and I can't see <code>RoboJEPAPredictor</code> to confirm it.</p>
+<p>Want me to look at <code>cjepa_predictor_adapter.py</code> / <code>RoboJEPAPredictor.training_step</code> if you paste it, so I can verify the history-masking and action-slot handling actually match the reference?</p></div></div></div>
+<div class="message user" id="msg-2026-06-03T04-17-22-072Z"><div class="message-header"><span class="role-label">User</span><a href="#msg-2026-06-03T04-17-22-072Z" class="timestamp-link"><time datetime="2026-06-03T04:17:22.072Z" data-timestamp="2026-06-03T04:17:22.072Z">2026-06-03T04:17:22.072Z</time></a></div><div class="message-content">
+<div class="user-content"><p>"""
+cjepa_predictor_adapter.py — Adapter wrapping C-JEPA's MaskedSlot_AP_Predictor.</p>
+<p>Follows the C-JEPA AP (action + proprio) training setup from
+cjepa/src/train/train_causalwm_AP_node_pusht_slot.py, adapted for LIBERO:</p>
+<ul>
+<li>Uses MaskedSlot_AP_Predictor (excludes action slot from masking)</li>
+<li>Action conditioning: project 7-dim robot actions → slot_dim, append as extra slot</li>
+<li>Loss: Hungarian MSE on all future object slots + equal-weight MSE on masked history slots</li>
+<li>Hungarian permutation-invariant matching (from C-JEPA's hungarian.py)</li>
+</ul>
+<p>Key differences from base C-JEPA (pusht):
+  - 1 extra slot (action only, no proprio) vs 2 extra slots in pusht
+  - 7-dim end-effector actions vs 2-dim pusht actions
+  - VideoSAUR frozen slot encoder vs videosaur/savi</p>
+<p>Usage:
+    model = RoboJEPAPredictor.from_config(cfg)</p>
+<pre><code># Training step
+loss, info = model.training_step(slots, target_slots, actions)
+
+# Inference
+future_slots = model.predict(slots, actions)  # (B, T_pred, N, D)
+</code></pre>
+<p>"""</p>
+<p>from <strong>future</strong> import annotations</p>
+<p>import sys
+from pathlib import Path
+from typing import Optional</p>
+<p>import numpy as np
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+from einops import rearrange, repeat</p>
+<h1>── Resolve C-JEPA root and inject into sys.path ──────────────────────────────</h1>
+<p>CJEPA_ROOT = Path(<strong>file</strong>).parents[3] / "cjepa"
+CJEPA_SRC  = CJEPA_ROOT / "src"
+if not CJEPA_ROOT.exists():
+    raise FileNotFoundError(
+        f"C-JEPA repo not found at {CJEPA_ROOT.resolve()}. "
+        "Clone it at the same level as Robo-JEPA."
+    )</p>
+<h1>Add cjepa/src so we can import cjepa_predictor and custom_codes directly</h1>
+<p>if str(CJEPA_SRC) not in sys.path:
+    sys.path.insert(0, str(CJEPA_SRC))</p>
+<h1>Import C-JEPA components (no 'src.' prefix — we're inside cjepa/src)</h1>
+<p>from cjepa_predictor import MaskedSlot_AP_Predictor  # noqa: E402
+from custom_codes.hungarian import (                 # noqa: E402
+    hungarian_matching_loss_AP,
+    reorder_slots_to_match,
+)</p>
+<h1>── Predictor subclass: exclude trailing extra slots from masking ─────────────</h1>
+<p>class _RoboMaskedSlotPredictor(MaskedSlot_AP_Predictor):
+    """
+    MaskedSlot_AP_Predictor with configurable number of extra (non-object) slots
+    to exclude from masking.</p>
+<pre><code>C-JEPA's original AP predictor hard-codes num_slots-2 (proprio + action).
+LIBERO has no proprio, so we exclude only the last 1 slot (action).
+"""
+
+def __init__(self, *args, num_extra_slots: int = 1, **kwargs):
+    super().__init__(*args, **kwargs)
+    self.num_extra_slots = num_extra_slots
+
+def get_mask_indices(self, batch_size, device):
+    # Use global numpy RNG (not a fresh RandomState each call) so different
+    # slots are masked each step rather than always the same fixed indices.
+    eligible = self.num_slots - self.num_extra_slots
+    masked_indices = np.random.choice(eligible, self.num_masked_slots, replace=False)
+    is_slot_masked = torch.zeros(self.num_slots, dtype=torch.bool, device=device)
+    is_slot_masked[masked_indices] = True
+    return is_slot_masked, torch.from_numpy(masked_indices).to(device)
+</code></pre>
+<h1>── Action encoder ────────────────────────────────────────────────────────────</h1>
+<p>class ActionEncoder(nn.Module):
+    """
+    Project robot actions [dx, dy, dz, droll, dpitch, dyaw, gripper]
+    to slot_dim so they can be concatenated or added to slot embeddings.
+    """</p>
+<pre><code>def __init__(self, action_dim: int = 7, slot_dim: int = 128):
+    super().__init__()
+    self.net = nn.Sequential(
+        nn.Linear(action_dim, slot_dim),
+        nn.LayerNorm(slot_dim),
+        nn.GELU(),
+        nn.Linear(slot_dim, slot_dim),
+    )
+    self.action_dim = action_dim
+    self.slot_dim = slot_dim
+
+def forward(self, actions: torch.Tensor) -&gt; torch.Tensor:
+    """
+    Args:
+        actions: (B, T-1, A)
+    Returns:
+        action_emb: (B, T-1, slot_dim)
+    """
+    return self.net(actions)
+</code></pre>
+<h1>── Main adapter ──────────────────────────────────────────────────────────────</h1>
+<p>class RoboJEPAPredictor(nn.Module):
+    """
+    Object-centric world model predictor for LIBERO robot manipulation.</p>
+<pre><code>Mirrors the C-JEPA AP training setup (train_causalwm_AP_node_pusht_slot.py):
+    1. Slot sequence: (B, T_h, N+1, D) — N object slots + 1 action slot per frame
+    2. Masking: _RoboMaskedSlotPredictor samples only from object slots (never the action slot)
+    3. Predictor: non-causal transformer over the full (T_total, N+1, D) token sequence
+    4. Loss: Hungarian MSE on all N future object slots
+            + MSE on masked object slots in history frames (equal weight, matching C-JEPA)
+
+Args:
+    num_slots: Number of object slots per frame (N) — must match slot encoder
+    slot_dim: Slot embedding dimension (D)
+    history_frames: Number of context frames (T_h)
+    pred_frames: Number of future frames to predict (T_p)
+    num_masked_slots: How many object slots to mask during training
+    action_dim: Robot action dimension (7 for LIBERO end-effector)
+    condition_on_actions: If True, append encoded action as extra slot
+    loss_type: "hungarian_mse" (default, matches C-JEPA) | "mse" | "cosine"
+    depth: Transformer depth
+    heads: Attention heads
+    mlp_dim: FFN hidden dim
+"""
+
+def __init__(
+    self,
+    num_slots: int = 7,
+    slot_dim: int = 128,
+    history_frames: int = 5,
+    pred_frames: int = 3,
+    num_masked_slots: int = 2,
+    action_dim: int = 7,
+    condition_on_actions: bool = True,
+    loss_type: str = "hungarian_mse",
+    depth: int = 6,
+    heads: int = 8,
+    dim_head: int = 64,
+    mlp_dim: int = 2048,
+    dropout: float = 0.1,
+    seed: int = 42,
+):
+    super().__init__()
+
+    self.num_slots = num_slots
+    self.slot_dim = slot_dim
+    self.history_frames = history_frames
+    self.pred_frames = pred_frames
+    self.num_masked_slots = num_masked_slots
+    self.condition_on_actions = condition_on_actions
+    self.loss_type = loss_type
+
+    # Core predictor from C-JEPA (AP variant)
+    # When conditioning on actions, we add 1 extra "action slot" per frame.
+    # _RoboMaskedSlotPredictor ensures the action slot is never masked
+    # (mirrors MaskedSlot_AP_Predictor's exclusion of proprio+action slots).
+    num_extra_slots = 1 if condition_on_actions else 0
+    predictor_slots = num_slots + num_extra_slots
+    self.predictor = _RoboMaskedSlotPredictor(
+        num_slots=predictor_slots,
+        slot_dim=slot_dim,
+        history_frames=history_frames,
+        pred_frames=pred_frames,
+        num_masked_slots=num_masked_slots,
+        seed=seed,
+        depth=depth,
+        heads=heads,
+        dim_head=dim_head,
+        mlp_dim=mlp_dim,
+        dropout=dropout,
+        num_extra_slots=num_extra_slots,
+    )
+
+    # Action encoder (optional)
+    if condition_on_actions:
+        self.action_encoder = ActionEncoder(action_dim, slot_dim)
+    else:
+        self.action_encoder = None
+
+    self._predictor_slots = predictor_slots
+
+# ── Action conditioning ──────────────────────────────────────────────────
+
+def _build_action_slots(
+    self, slots: torch.Tensor, actions: torch.Tensor
+) -&gt; torch.Tensor:
+    """
+    Append an 'action slot' to each frame using encoded action.
+
+    slots:   (B, T_h, N, D)  — already L2-normalized
+    actions: (B, T_h, A)   — action[t] is executed AT frame t, leading to frame t+1
+
+    Action slot at frame t = encoded(action[t]).
+    Crucially, action_slot[T_h-1] = the action about to be executed from the
+    last history frame — the action that produces the first future frame.
+    This matches the C-JEPA convention and enables action-conditioned prediction.
+
+    Returns: (B, T_h, N+1, D)
+    """
+    B, T_h, N, D = slots.shape
+    act_emb = self.action_encoder(actions)  # (B, T_h, D)
+    act_slots = act_emb.unsqueeze(2)        # (B, T_h, 1, D)
+
+    return torch.cat([slots, act_slots], dim=2)     # (B, T_h, N+1, D)
+
+# ── Forward / loss ───────────────────────────────────────────────────────
+
+def forward(
+    self,
+    slots: torch.Tensor,
+    actions: Optional[torch.Tensor] = None,
+) -&gt; tuple[torch.Tensor, torch.Tensor]:
+    """
+    Training forward pass.
+
+    Args:
+        slots:   (B, T_h, N, D) — context slot embeddings
+        actions: (B, T_h, A) — optional actions; actions[t] executed at frame t → frame t+1
+
+    Returns:
+        pred:          (B, T_total, N_pred, D) — all predicted positions
+        masked_indices: 1-D tensor of slot indices that were masked
+    """
+    if self.condition_on_actions and actions is not None:
+        x = self._build_action_slots(slots, actions)
+    else:
+        x = slots
+
+    pred, masked_indices = self.predictor(x)
+    return pred, masked_indices
+
+def compute_loss(
+    self,
+    pred: torch.Tensor,
+    target_slots: torch.Tensor,
+    masked_indices: torch.Tensor,
+) -&gt; dict[str, torch.Tensor]:
+    """
+    Compute loss on masked slot positions.
+
+    Args:
+        pred:           (B, T_total, N_pred, D) — predictor output
+        target_slots:   (B, T_total, N, D) — ground-truth slot embeddings
+                        (from frozen target encoder; should NOT include action slot)
+        masked_indices: 1-D tensor of masked slot indices
+
+    Returns:
+        dict with 'loss' and optional breakdown keys
+    """
+    B, T_total, N_pred, D = pred.shape
+    T_h = self.history_frames
+
+    # Strip action slot from predictions if present
+    if self.condition_on_actions:
+        pred_slots = pred[:, :, :self.num_slots, :]  # drop action slot predictions
+    else:
+        pred_slots = pred
+
+    # Collect masked slot predictions and targets at future frames
+    # Masked slots are hidden at t=1..T_total; we supervise at t=T_h..T_total
+    # (future positions where we actually predict)
+    future_pred = pred_slots[:, T_h:, :, :]    # (B, T_pred, N, D)
+    future_target = target_slots[:, T_h:, :, :]  # (B, T_pred, N, D)
+
+    if self.loss_type == "hungarian_mse":
+        # Loss on ALL future object slots (matches C-JEPA AP with use_hungarian=True)
+        loss_dict = hungarian_matching_loss_AP(future_pred, future_target)
+        loss = loss_dict["pixels_loss"]
+
+    elif self.loss_type == "mse":
+        # Loss on ALL future object slots (matches C-JEPA AP with use_hungarian=False)
+        loss = F.mse_loss(future_pred, future_target)
+
+    elif self.loss_type == "cosine":
+        flat_p = rearrange(future_pred, "b t n d -&gt; (b t n) d")
+        flat_t = rearrange(future_target, "b t n d -&gt; (b t n) d")
+        loss = (1 - F.cosine_similarity(flat_p, flat_t, dim=-1)).mean()
+
+    else:
+        raise ValueError(f"Unknown loss_type: {self.loss_type}")
+
+    # History loss: MSE on masked object slots at t=1..T_h-1
+    # Matches C-JEPA: loss_masked_history = F.mse_loss(pred_history[:, :, mask_indices, :],
+    #                                                   gt_history[:, :, mask_indices, :])
+    # Weight 1.0 (equal to future loss) matching C-JEPA's loss = loss_history + loss_future
+    if T_h &gt; 1 and len(masked_indices) &gt; 0:
+        hist_pred   = pred_slots[:, 1:T_h, masked_indices, :]
+        hist_target = target_slots[:, 1:T_h, masked_indices, :]
+        hist_loss = F.mse_loss(hist_pred, hist_target)
+    else:
+        hist_loss = torch.tensor(0.0, device=pred.device)
+
+    total_loss = loss + hist_loss
+    return {
+        "loss": total_loss,
+        "future_loss": loss,
+        "history_loss": hist_loss,
+    }
+
+def training_step(
+    self,
+    slots: torch.Tensor,
+    target_slots: torch.Tensor,
+    actions: Optional[torch.Tensor] = None,
+) -&gt; tuple[torch.Tensor, dict]:
+    """
+    One training step.
+
+    Args:
+        slots:        (B, T_h, N, D) — context slots (from online encoder)
+        target_slots: (B, T_total, N, D) — target slots (from frozen encoder)
+        actions:      (B, T_h, A) — optional robot actions; actions[t] executed at frame t
+
+    Returns:
+        total_loss, info_dict
+    """
+    pred, masked_indices = self.forward(slots, actions)
+    loss_dict = self.compute_loss(pred, target_slots, masked_indices)
+    return loss_dict["loss"], loss_dict
+
+@torch.no_grad()
+def predict(
+    self,
+    slots: torch.Tensor,
+    actions: Optional[torch.Tensor] = None,
+) -&gt; torch.Tensor:
+    """
+    Inference: predict future slots.
+
+    Args:
+        slots:   (B, T_h, N, D)
+        actions: (B, T_h, A) optional; actions[t] executed at frame t → frame t+1
+
+    Returns:
+        future_slots: (B, T_pred, N, D)
+    """
+    self.eval()
+    if self.condition_on_actions and actions is not None:
+        x = self._build_action_slots(slots, actions)
+    else:
+        x = slots
+
+    future = self.predictor.inference(x)  # (B, T_pred, N_pred, D)
+    if self.condition_on_actions:
+        future = future[:, :, :self.num_slots, :]  # strip action slot
+    return future
+
+# ── Factory ─────────────────────────────────────────────────────────────
+
+@classmethod
+def from_config(cls, cfg) -&gt; "RoboJEPAPredictor":
+    """Build from omegaconf DictConfig or plain dict."""
+    if hasattr(cfg, "_cfg_node"):
+        from omegaconf import OmegaConf
+        cfg = OmegaConf.to_container(cfg, resolve=True)
+    return cls(**cfg)
+</code></pre>
+<h1>── Utility: dummy training loop sanity check ─────────────────────────────────</h1>
+<p>def dummy_training_step(device: str = "cpu"):
+    """Run a single dummy training step to verify the pipeline."""
+    B, T_h, T_p, N, D, A = 2, 5, 3, 7, 128, 7
+    T_total = T_h + T_p</p>
+<pre><code>model = RoboJEPAPredictor(
+    num_slots=N, slot_dim=D, history_frames=T_h, pred_frames=T_p,
+    num_masked_slots=2, action_dim=A, condition_on_actions=True,
+    loss_type="hungarian_mse", depth=2, heads=4, dim_head=32, mlp_dim=256,
+).to(device)
+
+slots = torch.randn(B, T_h, N, D, device=device)
+target = torch.randn(B, T_total, N, D, device=device)
+actions = torch.randn(B, T_h, A, device=device)
+
+opt = torch.optim.Adam(model.parameters(), lr=1e-4)
+loss, info = model.training_step(slots, target, actions)
+loss.backward()
+opt.step()
+
+print(f"[dummy_training_step] loss={loss.item():.4f} | "
+      f"future={info['future_loss'].item():.4f} | "
+      f"history={info['history_loss'].item():.4f}")
+
+pred = model.predict(slots, actions)
+print(f"[dummy_training_step] inference: {list(slots.shape)} -&gt; {list(pred.shape)}")
+return model
+</code></pre>
+<p>if <strong>name</strong> == "<strong>main</strong>":
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+    dummy_training_step(device)
+here is the cjepa predictor adapter</p></div></div></div>
+<div class="message assistant" id="msg-2026-06-03T04-17-49-832Z"><div class="message-header"><span class="role-label">Assistant</span><a href="#msg-2026-06-03T04-17-49-832Z" class="timestamp-link"><time datetime="2026-06-03T04:17:49.832Z" data-timestamp="2026-06-03T04:17:49.832Z">2026-06-03T04:17:49.832Z</time></a></div><div class="message-content">
+<div class="thinking"><div class="thinking-label">Thinking</div></div></div></div>
+<div class="message assistant" id="msg-2026-06-03T04-17-50-783Z"><div class="message-header"><span class="role-label">Assistant</span><a href="#msg-2026-06-03T04-17-50-783Z" class="timestamp-link"><time datetime="2026-06-03T04:17:50.783Z" data-timestamp="2026-06-03T04:17:50.783Z">2026-06-03T04:17:50.783Z</time></a></div><div class="message-content">
+<div class="assistant-text"><p>Now I can verify the adapter against the reference internals. Let me read the rest of <code>prepare_input</code>, the <code>inference()</code> method, and the Hungarian loss signature — these determine whether the adapter's slicing and masking are actually correct.</p></div></div></div>
+<div class="message assistant" id="msg-2026-06-03T04-17-51-741Z"><div class="message-header"><span class="role-label">Assistant</span><a href="#msg-2026-06-03T04-17-51-741Z" class="timestamp-link"><time datetime="2026-06-03T04:17:51.741Z" data-timestamp="2026-06-03T04:17:51.741Z">2026-06-03T04:17:51.741Z</time></a></div><div class="message-content">
+<div class="tool-use" data-tool-id="toolu_0164kpJD3FkDfhf6dUsqKCkx"><div class="tool-header"><span class="tool-icon">⚙</span> Read</div><div class="truncatable"><div class="truncatable-content"><pre class="json">{
+  &#34;file_path&#34;: &#34;/Users/zubincarvalho/cjepa/src/cjepa_predictor.py&#34;,
+  &#34;offset&#34;: 165,
+  &#34;limit&#34;: 135
+}</pre></div><button class="expand-btn">Show more</button></div></div></div></div>
+<div class="message tool-reply" id="msg-2026-06-03T04-17-51-758Z"><div class="message-header"><span class="role-label">Tool reply</span><a href="#msg-2026-06-03T04-17-51-758Z" class="timestamp-link"><time datetime="2026-06-03T04:17:51.758Z" data-timestamp="2026-06-03T04:17:51.758Z">2026-06-03T04:17:51.758Z</time></a></div><div class="message-content"><div class="tool-result"><div class="truncatable"><div class="truncatable-content"><pre>165	        # --- Overwrite Logic ---
+166	        
+167	        # (A) ALWAYS overwrite t=0 with Real Data + TimePE(0) for ALL slots
+168	        # This ensures the Anchor is physically present in the input
+169	        final_input[:, 0, :, :] = x[:, 0, :, :] + self.time_pos_embed[:, 0, :, :]
+170	        
+171	        # (B) For UNMASKED (Context) slots, overwrite history (t=1 to T_hist-1)
+172	        # Filter indices for unmasked slots
+173	        if self.num_masked_slots &gt; 0:
+174	            unmasked_indices = torch.where(~is_slot_masked)[0]
+175	        else:
+176	            unmasked_indices = torch.arange(0, x.shape[2])
+177	        
+178	        if len(unmasked_indices) &gt; 0 and T_hist &gt; 1:
+179	            # Extract real history for unmasked slots
+180	            # x[:, 1:, ...] matches T_hist-1 frames
+181	            real_history = x[:, 1:, unmasked_indices, :]
+182	            
+183	            # Add corresponding TimePE
+184	            history_pos = self.time_pos_embed[:, 1:T_hist, :, :].expand(B, T_hist-1, S, D)
+185	            history_pos_unmasked = history_pos[:, :, unmasked_indices, :]
+186	            
+187	            # Overwrite in final_input
+188	            final_input[:, 1:T_hist, unmasked_indices, :] = real_history + history_pos_unmasked
+189	
+190	        # Note: 
+191	        # - Masked slots at t &gt;= 1 remain as &quot;Query Input&quot;.
+192	        # - Unmasked slots at t &gt;= T_hist (Future) remain as &quot;Query Input&quot;.
+193	        
+194	        return final_input, masked_indices
+195	    
+196	    @torch.no_grad()
+197	    def inference(self, x):
+198	        &quot;&quot;&quot;
+199	        Inference function.
+200	        Args:
+201	            x: (B, T_hist, S, D) - Fully visible history
+202	        Returns:
+203	            future_prediction: (B, T_pred, S, D)
+204	        &quot;&quot;&quot;
+205	        B, T_hist, S, D = x.shape
+206	        T_pred = self.pred_frames
+207	        T_total = T_hist + T_pred
+208	        inf_time_pos_embed = self.time_pos_embed[:, -T_total:, :, :]
+209	        
+210	        # 1. Anchor Query (t=0)
+211	        anchors = x[:, 0, :, :]
+212	        anchor_queries = self.id_projector(anchors) # (B, S, D)
+213	        
+214	        # 2. History Part  (NO MASK)
+215	        input_history = x + inf_time_pos_embed[:, :T_hist, :, :]
+216	        
+217	        tokens_grid = self.mask_token.expand(B, T_pred, S, D)
+218	        pos_grid = inf_time_pos_embed[:, T_hist:T_total, :, :].expand(B, T_pred, S, D)
+219	        anchor_grid = anchor_queries.unsqueeze(1).expand(B, T_pred, S, D)
+220	        input_future = tokens_grid + pos_grid + anchor_grid
+221	        full_input = torch.cat([input_history, input_future], dim=1)
+222	        
+223	        # Flatten
+224	        x_flat = rearrange(full_input, &#x27;b t s d -&gt; b (t s) d&#x27;)
+225	        out_flat = self.transformer(x_flat)
+226	        
+227	        # Unflatten
+228	        out = rearrange(out_flat, &#x27;b (t s) d -&gt; b t s d&#x27;, t=T_total, s=S)
+229	        out = self.to_out(out)
+230	        return out[:, T_hist:, :, :]
+231	    
+232	    @torch.no_grad()
+233	    def attention_probing(self, x, layer_idx=-1):
+234	        &quot;&quot;&quot;
+235	        Forward pass with attention extraction for probing.
+236	        
+237	        Args:
+238	            x: (B, T_hist, S, D)
+239	            layer_idx: Which transformer layer&#x27;s attention to return. 
+240	                       -1 means the last layer. Default: -1.
+241	        
+242	        Returns:
+243	            out: (B, T_total, S, D) - Predicted slots
+244	            masked_indices: Indices of masked slots
+245	            attention_dict: Dictionary with attention scores.
+246	                Keys: 
+247	                    - &#x27;masked_slot_{i}_t{t}&#x27; for masked slots at history timesteps (t=1 to T_hist-1)
+248	                    - &#x27;future_t{T_hist}_slot_{s}&#x27; for all slots at the first future timestep
+249	                Values: (B, T_total, S) normalized attention scores (what that token attends to)
+250	        &quot;&quot;&quot;
+251	        B, T_hist, S, D = x.shape
+252	        T_total = self.total_frames
+253	        
+254	        # 1. Prepare Input (Mix of Real Data and Queries)
+255	        x_input, masked_indices = self.prepare_input(x)  # (B, T_total, S, D)
+256	        
+257	        # 2. Flatten for Transformer: (B, T*S, D)
+258	        x_flat = rearrange(x_input, &#x27;b t s d -&gt; b (t s) d&#x27;)
+259	        
+260	        # 3. Non-Causal Full Attention with attention weights
+261	        out_flat, attn_weights_list = self.transformer(x_flat, return_attention=True)
+262	        
+263	        # Select attention from specified layer (default: last layer)
+264	        # attn_weights shape: (B, T*S, T*S)
+265	        attn_weights = attn_weights_list[layer_idx]
+266	        
+267	        # 4. Unflatten output
+268	        out = rearrange(out_flat, &#x27;b (t s) d -&gt; b t s d&#x27;, t=T_total, s=S)
+269	        
+270	        # 5. Output Projection
+271	        out = self.to_out(out)
+272	        
+273	        # 6. Extract attention scores for specific tokens
+274	        # Reshape attention to (B, T_total, S, T_total, S) for easier indexing
+275	        # attn[b, t_q, s_q, t_k, s_k] = attention from query (t_q, s_q) to key (t_k, s_k)
+276	        attn_reshaped = rearrange(attn_weights, &#x27;b (tq sq) (tk sk) -&gt; b tq sq tk sk&#x27;, 
+277	                                   tq=T_total, sq=S, tk=T_total, sk=S)
+278	        
+279	        attention_dict = {}
+280	        
+281	        # (A) Attention for masked slots at history timesteps (t=1 to T_hist-1)
+282	        # These are positions where masked slots have query tokens instead of real data
+283	        for slot_idx in masked_indices.tolist():
+284	            for t in range(1, T_hist):  # t=1 to T_hist-1
+285	                key = f&#x27;masked_slot_{slot_idx}_t{t}&#x27;
+286	                # Get attention: (B, T_total, S) - what this token attends to
+287	                attn_slice = attn_reshaped[:, t, slot_idx, :, :]  # (B, T_total, S)
+288	                attention_dict[key] = attn_slice
+289	        
+290	        # (B) Attention for all slots at the first future timestep (t=T_hist)
+291	        first_future_t = T_hist
+292	        for slot_idx in range(S):
+293	            key = f&#x27;future_t{first_future_t}_slot_{slot_idx}&#x27;
+294	            # Get attention: (B, T_total, S) - what this token attends to
+295	            attn_slice = attn_reshaped[:, first_future_t, slot_idx, :, :]  # (B, T_total, S)
+296	            attention_dict[key] = attn_slice
+297	        
+298	        return out, masked_indices, attention_dict
+299	</pre></div><button class="expand-btn">Show more</button></div></div></div></div>
+<div class="message assistant" id="msg-2026-06-03T04-17-55-615Z"><div class="message-header"><span class="role-label">Assistant</span><a href="#msg-2026-06-03T04-17-55-615Z" class="timestamp-link"><time datetime="2026-06-03T04:17:55.615Z" data-timestamp="2026-06-03T04:17:55.615Z">2026-06-03T04:17:55.615Z</time></a></div><div class="message-content">
+<div class="thinking"><div class="thinking-label">Thinking</div></div></div></div>
+<div class="message assistant" id="msg-2026-06-03T04-17-56-087Z"><div class="message-header"><span class="role-label">Assistant</span><a href="#msg-2026-06-03T04-17-56-087Z" class="timestamp-link"><time datetime="2026-06-03T04:17:56.087Z" data-timestamp="2026-06-03T04:17:56.087Z">2026-06-03T04:17:56.087Z</time></a></div><div class="message-content">
+<div class="assistant-text"><p>Now the Hungarian loss signature, to confirm the adapter calls it correctly.</p></div></div></div>
+<div class="message assistant" id="msg-2026-06-03T04-17-57-576Z"><div class="message-header"><span class="role-label">Assistant</span><a href="#msg-2026-06-03T04-17-57-576Z" class="timestamp-link"><time datetime="2026-06-03T04:17:57.576Z" data-timestamp="2026-06-03T04:17:57.576Z">2026-06-03T04:17:57.576Z</time></a></div><div class="message-content">
+<div class="tool-use" data-tool-id="toolu_01CV5Tj5hrvTibKiwBiVqZeF"><div class="tool-header"><span class="tool-icon">⚙</span> Read</div><div class="truncatable"><div class="truncatable-content"><pre class="json">{
+  &#34;file_path&#34;: &#34;/Users/zubincarvalho/cjepa/src/custom_codes/hungarian.py&#34;,
+  &#34;offset&#34;: 10,
+  &#34;limit&#34;: 100
+}</pre></div><button class="expand-btn">Show more</button></div></div></div></div>
+<div class="message tool-reply" id="msg-2026-06-03T04-17-57-595Z"><div class="message-header"><span class="role-label">Tool reply</span><a href="#msg-2026-06-03T04-17-57-595Z" class="timestamp-link"><time datetime="2026-06-03T04:17:57.595Z" data-timestamp="2026-06-03T04:17:57.595Z">2026-06-03T04:17:57.595Z</time></a></div><div class="message-content"><div class="tool-result"><div class="truncatable"><div class="truncatable-content"><pre>10	def hungarian_matching_loss_AP(
+11	    pred: torch.Tensor,
+12	    target: torch.Tensor,
+13	    cost_type: str = &quot;mse&quot;,
+14	    reduction: str = &quot;mean&quot;,
+15	) -&gt; torch.Tensor:
+16	    &quot;&quot;&quot;
+17	    Compute per-time-step Hungarian matching loss for slot-based predictions.
+18	    
+19	    For each time step independently, finds the optimal bipartite matching
+20	    between predicted slots and target slots, then computes the loss using
+21	    matched pairs. This handles slot permutation invariance.
+22	    
+23	    Args:
+24	        pred: Predicted slot embeddings (B, T, N, D)
+25	              - B: batch size
+26	              - T: number of time steps (prediction horizon)
+27	              - N: number of slots per frame
+28	              - D: slot embedding dimension
+29	        target: Target slot embeddings (B, T, N, D)
+30	        cost_type: Type of cost for matching, &quot;mse&quot; or &quot;cosine&quot;
+31	        reduction: &quot;mean&quot; or &quot;sum&quot; for final loss aggregation
+32	    
+33	    Returns:
+34	        loss: Scalar loss suitable for backpropagation
+35	    
+36	    Algorithm:
+37	        1. For each (batch, time) pair:
+38	           - Build cost matrix C[i,j] = ||pred[i] - target[j]||^2
+39	           - Run Hungarian algorithm to find optimal permutation π
+40	           - Compute loss using matched pairs
+41	        2. Average (or sum) over all (B, T) pairs
+42	    &quot;&quot;&quot;
+43	    B, T, N, D = pred.shape
+44	    assert target.shape == pred.shape, f&quot;Shape mismatch: pred {pred.shape} vs target {target.shape}&quot;
+45	    
+46	    device = pred.device
+47	    total_loss = torch.tensor(0.0, device=device, dtype=pred.dtype)
+48	    
+49	    # Detach for cost matrix computation (Hungarian is non-differentiable)
+50	    pred_detached = pred.detach()
+51	    target_detached = target.detach()
+52	    
+53	    for b in range(B):
+54	        for t in range(T):
+55	            # Extract slots at this (batch, time) position
+56	            pred_slots = pred[b, t]           # (N, D)
+57	            target_slots = target[b, t]       # (N, D)
+58	            pred_slots_det = pred_detached[b, t]
+59	            target_slots_det = target_detached[b, t]
+60	            
+61	            # Build cost matrix C[i,j] = cost(pred[i], target[j])
+62	            if cost_type == &quot;mse&quot;:
+63	                # C[i,j] = ||pred[i] - target[j]||^2
+64	                # Expand for pairwise computation: (N, 1, D) - (1, N, D) = (N, N, D)
+65	                diff = pred_slots_det.unsqueeze(1) - target_slots_det.unsqueeze(0)  # (N, N, D)
+66	                cost_matrix = (diff ** 2).sum(dim=-1)  # (N, N)
+67	            elif cost_type == &quot;cosine&quot;:
+68	                # C[i,j] = 1 - cosine_similarity(pred[i], target[j])
+69	                pred_norm = F.normalize(pred_slots_det, dim=-1)  # (N, D)
+70	                target_norm = F.normalize(target_slots_det, dim=-1)  # (N, D)
+71	                cosine_sim = torch.mm(pred_norm, target_norm.t())  # (N, N)
+72	                cost_matrix = 1.0 - cosine_sim
+73	            else:
+74	                raise ValueError(f&quot;Unknown cost_type: {cost_type}&quot;)
+75	            
+76	            # Run Hungarian algorithm to find optimal matching
+77	            # Returns (row_indices, col_indices) where row i is matched to col[i]
+78	            cost_np = cost_matrix.cpu().numpy()
+79	            row_ind, col_ind = linear_sum_assignment(cost_np)
+80	            
+81	            # col_ind[i] gives the target index that should be matched to pred index i
+82	            # So we permute target according to col_ind
+83	            matched_target = target_slots[col_ind]  # (N, D)
+84	            
+85	            # Compute loss on matched pairs (this is differentiable w.r.t. pred)
+86	            if cost_type == &quot;mse&quot;:
+87	                pair_loss = F.mse_loss(pred_slots, matched_target, reduction=&#x27;sum&#x27;)
+88	            elif cost_type == &quot;cosine&quot;:
+89	                # For cosine, we use 1 - cosine_similarity as loss
+90	                cos_sim = F.cosine_similarity(pred_slots, matched_target, dim=-1)  # (N,)
+91	                pair_loss = (1.0 - cos_sim).sum()
+92	            
+93	            total_loss = total_loss + pair_loss
+94	    
+95	    # Reduction
+96	    if reduction == &quot;mean&quot;:
+97	        total_loss = total_loss / (B * T * N)
+98	    elif reduction == &quot;sum&quot;:
+99	        pass  # Already summed
+100	    else:
+101	        raise ValueError(f&quot;Unknown reduction: {reduction}&quot;)
+102	    
+103	
+104	    return {&quot;pixels_loss&quot;: total_loss}
+105	
+106	
+107	
+108	def hungarian_matching_loss_with_proprio(
+109	    pred: torch.Tensor,</pre></div><button class="expand-btn">Show more</button></div></div></div></div>
+<div class="message assistant" id="msg-2026-06-03T04-18-42-069Z"><div class="message-header"><span class="role-label">Assistant</span><a href="#msg-2026-06-03T04-18-42-069Z" class="timestamp-link"><time datetime="2026-06-03T04:18:42.069Z" data-timestamp="2026-06-03T04:18:42.069Z">2026-06-03T04:18:42.069Z</time></a></div><div class="message-content">
+<div class="thinking"><div class="thinking-label">Thinking</div></div></div></div>
+<div class="message assistant" id="msg-2026-06-03T04-19-06-340Z"><div class="message-header"><span class="role-label">Assistant</span><a href="#msg-2026-06-03T04-19-06-340Z" class="timestamp-link"><time datetime="2026-06-03T04:19:06.340Z" data-timestamp="2026-06-03T04:19:06.340Z">2026-06-03T04:19:06.340Z</time></a></div><div class="message-content">
+<div class="assistant-text"><p>I've now traced the full call path. The adapter is a faithful port of <code>train_causalwm_AP_node_pusht_slot.py</code> + <code>MaskedSlot_AP_Predictor</code>. Here's the verdict.</p>
+<h2>Correctly mirrors the reference ✅</h2>
+<table>
+<thead>
+<tr>
+<th>Mechanism</th>
+<th>Reference (<code>AP_node</code>)</th>
+<th>Adapter</th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Action as extra slot</strong></td>
+<td><code>torch.cat([embedding, action_tiled], dim=2)</code></td>
+<td><code>_build_action_slots</code>: <code>cat([slots, act_slots], dim=2)</code></td>
+<td>✅ identical (node-style, not channel-concat)</td>
+</tr>
+<tr>
+<td><strong>Action slot never masked</strong></td>
+<td><code>rng.choice(num_slots-2)</code> (excl. proprio+action)</td>
+<td><code>np.random.choice(num_slots - num_extra_slots)</code>, <code>num_extra=1</code></td>
+<td>✅ correct — LIBERO has no proprio, so 1 extra slot</td>
+</tr>
+<tr>
+<td><strong>Strip action from preds/output</strong></td>
+<td><code>pred_future[:, :, :slot_num]</code></td>
+<td><code>pred[:, :, :self.num_slots]</code> (loss + <code>predict</code>)</td>
+<td>✅</td>
+</tr>
+<tr>
+<td><strong>Future loss</strong></td>
+<td><code>hungarian_matching_loss_AP</code>, returns <code>{"pixels_loss"}</code></td>
+<td>same call, reads <code>["pixels_loss"]</code></td>
+<td>✅ correct key &amp; default <code>cost_type="mse"</code></td>
+</tr>
+<tr>
+<td><strong>History loss on masked slots</strong></td>
+<td><code>F.mse_loss(pred_history[:,:,mask_idx], gt[:,:,mask_idx])</code></td>
+<td><code>F.mse_loss(pred_slots[:,1:T_h,mask_idx], target[:,1:T_h,mask_idx])</code></td>
+<td>✅ same structure</td>
+</tr>
+<tr>
+<td><strong>Total loss = history + future, equal weight</strong></td>
+<td><code>loss = loss_masked_history + loss_future</code></td>
+<td><code>total = loss + hist_loss</code></td>
+<td>✅</td>
+</tr>
+<tr>
+<td><strong>Inference unaffected by masking</strong></td>
+<td><code>inference()</code> builds input directly, no <code>get_mask_indices</code></td>
+<td><code>predict()</code> → <code>predictor.inference(x)</code></td>
+<td>✅ verified — randomized masking does NOT corrupt rollout</td>
+</tr>
+</tbody>
+</table>
+<h2>Intentional divergences — all defensible, two arguably <em>better</em></h2>
+<p><strong>1. Randomized masking (vs fixed).</strong> Reference rebuilds <code>np.random.RandomState(self.seed)</code> every call → it masks the <strong>same 2 slot indices on every step, forever</strong>. Your override uses the global RNG → fresh slots each step. This is a real behavioral change but a sound one: the predictor learns to reconstruct <em>all</em> object slots, not two fixed ones. Just be aware your <code>seed</code> arg is now dead for masking (it's still passed to the base <code>__init__</code> for the time-PE init, so harmless). ✅</p>
+<p><strong>2. History loss excludes t=0.</strong> Reference's <code>pred_history = pred_embedding[:, :history_size]</code> includes <strong>t=0</strong>, where <code>prepare_input</code> overwrites the masked slot with the <em>real anchor</em> (line 169) — so that term is near-trivially zero and just dilutes the history loss. Your <code>[:, 1:T_h]</code> supervises only the genuinely-hidden frames (t≥1). Cleaner than the reference. ✅</p>
+<p><strong>3. History target source.</strong> Reference compares history preds against <code>gt_history = history_embed</code> (the <strong>input</strong> slots, detached). You compare against <code>target_slots[:, 1:T_h]</code> (the <strong>target-encoder</strong> slots). In your current setup these are numerically identical (we established the EMA/online encoder is frozen → <code>target_slots == context_slots</code>), so no behavioral difference today. If you ever make the encoder trainable + EMA live, your version is the <em>more</em> principled JEPA objective. ✅ no action needed.</p>
+<h2>Robustness notes (not bugs given your current train loop)</h2>
+<p><strong>4. <code>compute_loss</code> does not defensively detach the target.</strong> The reference always passes <code>target_embedding.detach()</code>. Your <code>compute_loss</code> relies on the caller having detached — which your train loop does (online: <code>@torch.no_grad() encode_target</code>; offline: loaded from disk). But note <code>hungarian_matching_loss_AP</code> computes <code>pair_loss = F.mse_loss(pred_slots, matched_target)</code> where <code>matched_target</code> is <strong>not</strong> detached internally — so if a grad-enabled target ever reaches it, gradient leaks into the target encoder through both the Hungarian pairs and your history MSE. One-line hardening: <code>target_slots = target_slots.detach()</code> at the top of <code>compute_loss</code>. Cheap insurance that matches the reference's explicit-detach discipline.</p>
+<p><strong>5. Action slot is on a different scale than object slots.</strong> Your train script L2-normalizes object slots to unit norm, but <code>ActionEncoder</code> output is unnormalized (raw MLP → LayerNorm → GELU → Linear, final Linear unbounded). So inside the transformer the action token's magnitude is arbitrary relative to the unit-norm object tokens. The reference never normalizes, so all tokens share a scale there. Probably fine (transformer pre-norm absorbs it), but if you see the model ignoring or over-weighting actions, normalizing the action embedding to match is the first knob to try.</p>
+<p><strong>6. <code>reorder_slots_to_match</code> imported, unused.</strong> Dead import — cosmetic.</p>
+<h2>Bottom line</h2>
+<p>The adapter is a <strong>correct and faithful</strong> implementation of the C-JEPA AP node-style action conditioning — the action-slot plumbing, mask exclusion, Hungarian future loss, and history loss all match the reference semantics. The three divergences (random masking, t=0 exclusion, target source) are intentional and either neutral or improvements. The only thing I'd actually change is <strong>#4 (defensive <code>.detach()</code> in <code>compute_loss</code>)</strong> as cheap insurance for when you make the encoder trainable. Combined with the train-script findings from before, your two real "not apples-to-apples vs C-JEPA" choices remain the <strong>L2 normalization</strong> and the <strong>inert EMA</strong> — both in the train script, neither in this adapter.</p>
+<p>Want me to apply the <code>.detach()</code> hardening (and optionally drop the unused import), or leave the adapter as-is?</p></div></div></div>
+<div class="message user" id="msg-2026-06-03T04-20-12-802Z"><div class="message-header"><span class="role-label">User</span><a href="#msg-2026-06-03T04-20-12-802Z" class="timestamp-link"><time datetime="2026-06-03T04:20:12.802Z" data-timestamp="2026-06-03T04:20:12.802Z">2026-06-03T04:20:12.802Z</time></a></div><div class="message-content">
+<div class="user-content"><p>what about for clevrer and pusht, i want to be able to crosscheck those to the train cjepa libero</p></div></div></div>
+<div class="message assistant" id="msg-2026-06-03T04-20-18-433Z"><div class="message-header"><span class="role-label">Assistant</span><a href="#msg-2026-06-03T04-20-18-433Z" class="timestamp-link"><time datetime="2026-06-03T04:20:18.433Z" data-timestamp="2026-06-03T04:20:18.433Z">2026-06-03T04:20:18.433Z</time></a></div><div class="message-content">
+<div class="thinking"><div class="thinking-label">Thinking</div></div></div></div>
+<div class="message assistant" id="msg-2026-06-03T04-20-19-759Z"><div class="message-header"><span class="role-label">Assistant</span><a href="#msg-2026-06-03T04-20-19-759Z" class="timestamp-link"><time datetime="2026-06-03T04:20:19.759Z" data-timestamp="2026-06-03T04:20:19.759Z">2026-06-03T04:20:19.759Z</time></a></div><div class="message-content">
+<div class="assistant-text"><p>Let me read the CLEVRER slot script's training loop/loss and the dataset definitions for both CLEVRER and PushT to compare data layout, action handling, and loss against your LIBERO setup.</p></div></div></div>
+<div class="message assistant" id="msg-2026-06-03T04-20-21-086Z"><div class="message-header"><span class="role-label">Assistant</span><a href="#msg-2026-06-03T04-20-21-086Z" class="timestamp-link"><time datetime="2026-06-03T04:20:21.086Z" data-timestamp="2026-06-03T04:20:21.086Z">2026-06-03T04:20:21.086Z</time></a></div><div class="message-content">
+<div class="tool-use" data-tool-id="toolu_01Co2qoAy9eFMYfduFY6b8dm"><div class="tool-header"><span class="tool-icon">⚙</span> Read</div><div class="truncatable"><div class="truncatable-content"><pre class="json">{
+  &#34;file_path&#34;: &#34;/Users/zubincarvalho/cjepa/src/train/train_causalwm_from_clevrer_slot.py&#34;,
+  &#34;offset&#34;: 54,
+  &#34;limit&#34;: 120
+}</pre></div><button class="expand-btn">Show more</button></div></div></div></div>
+<div class="message tool-reply" id="msg-2026-06-03T04-20-21-110Z"><div class="message-header"><span class="role-label">Tool reply</span><a href="#msg-2026-06-03T04-20-21-110Z" class="timestamp-link"><time datetime="2026-06-03T04:20:21.110Z" data-timestamp="2026-06-03T04:20:21.110Z">2026-06-03T04:20:21.110Z</time></a></div><div class="message-content"><div class="tool-result"><div class="truncatable"><div class="truncatable-content"><pre>54	
+55	
+56	class ClevrerSlotDataset(torch.utils.data.Dataset):
+57	    &quot;&quot;&quot;
+58	    Dataset for pre-extracted slot embeddings from CLEVRER videos.
+59	
+60	    Args:
+61	        data: Dict mapping video names to slot tensors, e.g., {&#x27;0_pixels.mp4&#x27;: slots, ...}
+62	              where each slots tensor has shape [num_frames, num_slots, slot_dim] (e.g., [128, 7, 128])
+63	        split: &#x27;train&#x27; or &#x27;val&#x27;
+64	    &quot;&quot;&quot;
+65	    def __init__(self, data, split, history_size, num_preds, frameskip=1):
+66	        super().__init__()
+67	        self.data = data  # {&#x27;0_pixels.mp4&#x27;: [128, 7, 128], ...}
+68	        self.split = split
+69	        self.history_size = history_size
+70	        self.num_preds = num_preds
+71	        self.frameskip = frameskip
+72	
+73	        # Total number of frames needed per clip (before frameskip)
+74	        self.num_steps = history_size + num_preds
+75	        self.clip_len = self.frameskip * self.num_steps
+76	
+77	        # Build index mapping: list of (video_key, start_frame) tuples
+78	        self.video_keys = list(self.data.keys())
+79	        self.samples = []  # List of (video_key, start_frame) for each valid sample
+80	
+81	        for video_key in self.video_keys:
+82	            slots = self.data[video_key]
+83	            num_frames = slots.shape[0]
+84	
+85	            # Number of valid starting positions for this video
+86	            # Can start from 0 to (num_frames - clip_len) inclusive
+87	            num_valid_starts = max(0, num_frames - self.clip_len + 1)
+88	
+89	            for start in range(num_valid_starts):
+90	                self.samples.append((video_key, start))
+91	
+92	    def __len__(self):
+93	        return len(self.samples)
+94	
+95	    def __getitem__(self, idx):
+96	        video_key, start_frame = self.samples[idx]
+97	        slots = self.data[video_key]  # [num_frames, num_slots, slot_dim]
+98	
+99	        # Extract clip with frameskip: frames at start, start+frameskip, start+2*frameskip, ...
+100	        end_frame = start_frame + self.clip_len
+101	        clip_slots = slots[start_frame:end_frame:self.frameskip]  # [num_steps, num_slots, slot_dim]
+102	
+103	        # Ensure tensor type
+104	        if not isinstance(clip_slots, torch.Tensor):
+105	            clip_slots = torch.tensor(clip_slots, dtype=torch.float32)
+106	
+107	        return {&quot;embed&quot;: clip_slots}  # [history_size + num_preds, num_slots, slot_dim]
+108	
+109	
+110	# ============================================================================
+111	# Data Setup
+112	# ============================================================================
+113	def get_data(cfg, is_ddp, world_size, rank):
+114	
+115	    # open pickle file to get train and val splits
+116	    with open(cfg.embedding_dir, &quot;rb&quot;) as f:
+117	        data = pkl.load(f)  # data is slot embedding, shape of frame x num_slots x slot_dim per video
+118	
+119	    train_dataset = ClevrerSlotDataset(
+120	        data=data[&quot;train&quot;],
+121	        split=&quot;train&quot;,
+122	        history_size=cfg.dinowm.history_size,
+123	        num_preds=cfg.dinowm.num_preds,
+124	        frameskip=cfg.frameskip
+125	    )
+126	
+127	    val_dataset = ClevrerSlotDataset(
+128	        data=data[&quot;val&quot;],
+129	        split=&quot;val&quot;,
+130	        history_size=cfg.dinowm.history_size,
+131	        num_preds=cfg.dinowm.num_preds,
+132	        frameskip=cfg.frameskip
+133	    )
+134	
+135	    # Setup samplers for DDP
+136	    train_sampler = DistributedSampler(train_dataset, num_replicas=world_size, rank=rank, shuffle=True) if is_ddp else None
+137	    val_sampler = DistributedSampler(val_dataset, num_replicas=world_size, rank=rank, shuffle=False) if is_ddp else None
+138	
+139	    train_loader = DataLoader(
+140	        train_dataset,
+141	        batch_size=cfg.batch_size,
+142	        shuffle=(train_sampler is None),
+143	        sampler=train_sampler,
+144	        num_workers=cfg.num_workers,
+145	        pin_memory=True,
+146	        drop_last=True,
+147	    )
+148	    val_loader = DataLoader(
+149	        val_dataset,
+150	        batch_size=cfg.batch_size,
+151	        shuffle=False,
+152	        sampler=val_sampler,
+153	        num_workers=cfg.num_workers,
+154	        pin_memory=True,
+155	        drop_last=False,
+156	    )
+157	
+158	    return train_loader, val_loader, data, train_sampler
+159	
+160	
+161	# ============================================================================
+162	# Model Architecture
+163	# ============================================================================
+164	def get_world_model(cfg):
+165	    &quot;&quot;&quot;Build world model: masked slot predictor.&quot;&quot;&quot;
+166	
+167	    return MaskedSlotPredictor(
+168	        num_slots=cfg.videosaur.NUM_SLOTS,  # S: number of slots
+169	        slot_dim=cfg.videosaur.SLOT_DIM,  # 64 or higher if action/proprio included
+170	        history_frames=cfg.dinowm.history_size,  # T: history length
+171	        pred_frames=cfg.dinowm.num_preds,  # number of future frames to predict
+172	        num_masked_slots=cfg.get(&quot;num_masked_slots&quot;, 2),  # M: number of slots to mask
+173	        seed=cfg.seed,  # for reproducible masking</pre></div><button class="expand-btn">Show more</button></div></div></div></div>
+<div class="message assistant" id="msg-2026-06-03T04-20-23-175Z"><div class="message-header"><span class="role-label">Assistant</span><a href="#msg-2026-06-03T04-20-23-175Z" class="timestamp-link"><time datetime="2026-06-03T04:20:23.175Z" data-timestamp="2026-06-03T04:20:23.175Z">2026-06-03T04:20:23.175Z</time></a></div><div class="message-content">
+<div class="thinking"><div class="thinking-label">Thinking</div></div></div></div>
+<div class="message tool-reply" id="msg-2026-06-03T04-20-24-840Z"><div class="message-header"><span class="role-label">Tool reply</span><a href="#msg-2026-06-03T04-20-24-840Z" class="timestamp-link"><time datetime="2026-06-03T04:20:24.840Z" data-timestamp="2026-06-03T04:20:24.840Z">2026-06-03T04:20:24.840Z</time></a></div><div class="message-content"><div class="tool-result"><div class="truncatable"><div class="truncatable-content"><pre>173	        seed=cfg.seed,  # for reproducible masking
+174	        depth=cfg.predictor.get(&quot;depth&quot;, 6),
+175	        heads=cfg.predictor.get(&quot;heads&quot;, 16),
+176	        dim_head=cfg.predictor.get(&quot;dim_head&quot;, 64),
+177	        mlp_dim=cfg.predictor.get(&quot;mlp_dim&quot;, 2048),
+178	        dropout=cfg.predictor.get(&quot;dropout&quot;, 0.1),
+179	    )
+180	
+181	
+182	# ============================================================================
+183	# Training Setup
+184	# ============================================================================
+185	def setup_wandb(cfg, rank):
+186	    &quot;&quot;&quot;Setup wandb logger (only on main process).&quot;&quot;&quot;
+187	    if not cfg.wandb.enable or not is_main_process(rank):
+188	        return None
+189	
+190	    wandb_run_id = cfg.wandb.get(&quot;run_id&quot;, None)
+191	    wandb.init(
+192	        name=cfg.wandb.get(&quot;name&quot;, &quot;causalwm_from_slot&quot;),
+193	        project=cfg.wandb.project,
+194	        entity=cfg.wandb.entity,
+195	        resume=&quot;allow&quot; if wandb_run_id else None,
+196	        id=wandb_run_id,
+197	        config=OmegaConf.to_container(cfg, resolve=True),
+198	    )
+199	    return wandb
+200	
+201	
+202	def compute_loss(predictor, batch, cfg, device, inference=False):
+203	    &quot;&quot;&quot;Compute loss for a batch.&quot;&quot;&quot;
+204	    embed = batch[&quot;embed&quot;].to(device)  # (B, T, S, D)
+205	
+206	    # Split into history and target
+207	    history = embed[:, :cfg.dinowm.history_size, :, :]  # (B, history_size, S, D)
+208	    target = embed[:, cfg.dinowm.history_size:cfg.dinowm.history_size + cfg.dinowm.num_preds, :, :]  # (B, num_preds, S, D)
+209	
+210	    # Forward pass
+211	    if inference:
+212	        pred_output = predictor.inference(history) # only future prediction
+213	        # Loss on future prediction
+214	        loss_future = F.mse_loss(pred_output, target.detach())
+215	
+216	        losses = {}
+217	        losses[&quot;loss_future&quot;] = loss_future
+218	
+219	        loss_masked_history = torch.tensor(0.0, device=device)
+220	        losses[&quot;loss_masked_history&quot;] = loss_masked_history
+221	
+222	        # Total loss
+223	        total_loss = loss_masked_history + loss_future
+224	        losses[&quot;loss&quot;] = total_loss
+225	        
+226	    else:
+227	        pred_output = predictor(history)
+228	        pred_embedding, mask_indices = pred_output
+229	
+230	        # pred_embedding: (B, history_size + num_preds, S, D)
+231	        pred_history = pred_embedding[:, :cfg.dinowm.history_size, :, :]
+232	        pred_future = pred_embedding[:, cfg.dinowm.history_size:cfg.dinowm.history_size + cfg.dinowm.num_preds, :, :]
+233	
+234	        losses = {}
+235	
+236	        if len(mask_indices) &gt; 0:
+237	            # Loss on masked slots in history
+238	            loss_masked_history = F.mse_loss(
+239	                pred_history[:, :, mask_indices, :],
+240	                history[:, :, mask_indices, :].detach()
+241	            )
+242	            losses[&quot;loss_masked_history&quot;] = loss_masked_history
+243	        else:
+244	            loss_masked_history = torch.tensor(0.0, device=device)
+245	            losses[&quot;loss_masked_history&quot;] = loss_masked_history
+246	
+247	        # Loss on future prediction
+248	        loss_future = F.mse_loss(pred_future, target.detach())
+249	        losses[&quot;loss_future&quot;] = loss_future
+250	
+251	        # Total loss
+252	        total_loss = loss_masked_history + loss_future
+253	        losses[&quot;loss&quot;] = total_loss
+254	
+255	    return losses
+256	
+257	
+258	@torch.no_grad()
+259	def validate(predictor, val_loader, cfg, device, world_size):
+260	    &quot;&quot;&quot;Run validation and return average loss.&quot;&quot;&quot;
+261	    predictor.eval()
+262	    total_loss = 0.0</pre></div><button class="expand-btn">Show more</button></div></div></div></div>
+<div class="message assistant" id="msg-2026-06-03T04-20-24-828Z"><div class="message-header"><span class="role-label">Assistant</span><a href="#msg-2026-06-03T04-20-24-828Z" class="timestamp-link"><time datetime="2026-06-03T04:20:24.828Z" data-timestamp="2026-06-03T04:20:24.828Z">2026-06-03T04:20:24.828Z</time></a></div><div class="message-content">
+<div class="tool-use" data-tool-id="toolu_01S25vYh9AExcnNAc1Q5aEeB"><div class="tool-header"><span class="tool-icon">⚙</span> Read</div><div class="truncatable"><div class="truncatable-content"><pre class="json">{
+  &#34;file_path&#34;: &#34;/Users/zubincarvalho/cjepa/src/train/train_causalwm_from_clevrer_slot.py&#34;,
+  &#34;offset&#34;: 173,
+  &#34;limit&#34;: 90
+}</pre></div><button class="expand-btn">Show more</button></div></div></div></div>
+<div class="message assistant" id="msg-2026-06-03T04-20-28-036Z"><div class="message-header"><span class="role-label">Assistant</span><a href="#msg-2026-06-03T04-20-28-036Z" class="timestamp-link"><time datetime="2026-06-03T04:20:28.036Z" data-timestamp="2026-06-03T04:20:28.036Z">2026-06-03T04:20:28.036Z</time></a></div><div class="message-content">
+<div class="thinking"><div class="thinking-label">Thinking</div></div></div></div>
+<div class="message assistant" id="msg-2026-06-03T04-20-28-617Z"><div class="message-header"><span class="role-label">Assistant</span><a href="#msg-2026-06-03T04-20-28-617Z" class="timestamp-link"><time datetime="2026-06-03T04:20:28.617Z" data-timestamp="2026-06-03T04:20:28.617Z">2026-06-03T04:20:28.617Z</time></a></div><div class="message-content">
+<div class="assistant-text"><p>Now the PushT dataset layout to compare data handling with LIBERO.</p></div></div></div>
+<div class="message assistant" id="msg-2026-06-03T04-20-30-054Z"><div class="message-header"><span class="role-label">Assistant</span><a href="#msg-2026-06-03T04-20-30-054Z" class="timestamp-link"><time datetime="2026-06-03T04:20:30.054Z" data-timestamp="2026-06-03T04:20:30.054Z">2026-06-03T04:20:30.054Z</time></a></div><div class="message-content">
+<div class="tool-use bash-tool" data-tool-id="toolu_01SzJHEBLaaHw17Lh1RAXkPu">
+<div class="tool-header"><span class="tool-icon">$</span> Bash</div>
+<div class="tool-description">Inspect PushTSlotDataset layout</div><div class="truncatable"><div class="truncatable-content"><pre class="bash-command">cd /Users/zubincarvalho/cjepa/src; grep -n &#34;class PushTSlotDataset\|def __init__\|def __getitem__\|history_size\|num_preds\|frameskip\|action\|proprio\|state\|return {\|\&#34;pixels_embed\&#34;\|np.stack\|self\.&#34; custom_codes/custom_dataset.py | sed -n &#39;1,70p&#39;</pre></div><button class="expand-btn">Show more</button></div>
+</div></div></div>
+<div class="message tool-reply" id="msg-2026-06-03T04-20-30-120Z"><div class="message-header"><span class="role-label">Tool reply</span><a href="#msg-2026-06-03T04-20-30-120Z" class="timestamp-link"><time datetime="2026-06-03T04:20:30.120Z" data-timestamp="2026-06-03T04:20:30.120Z">2026-06-03T04:20:30.120Z</time></a></div><div class="message-content"><div class="tool-result"><div class="truncatable"><div class="truncatable-content"><pre>20:    def __init__(self, name, *args, idx_offset=0, **kwargs):
+25:        self.idx_offset =idx_offset
+30:            f&quot;ClevrerVideoDataset(name=&#x27;{self.dataset}&#x27;, &quot;
+31:            f&quot;num_episodes={len(self.episodes)}, &quot;
+32:            f&quot;idx_offset={self.idx_offset}, &quot;
+33:            f&quot;frameskip={self.frameskip}, &quot;
+34:            f&quot;num_steps={self.num_steps})&quot;
+37:    def __getitem__(self, index):
+38:        episode = self.idx_to_episode[index]
+39:        episode_indices = self.episode_indices[episode+self.idx_offset]
+40:        offset = index - self.episode_starts[episode]
+43:        start = offset if not self.complete_traj else 0
+44:        stop = start + self.clip_len if not self.complete_traj else len(self.episode_indices[episode+self.idx_offset])
+46:        steps = self.dataset[step_slice]
+49:            if col == &quot;action&quot;:
+52:            data = data[:: self.frameskip]
+55:            if col in self.decode_columns:
+56:                steps[col] = self.decode(steps[&quot;data_dir&quot;], steps[col], start=start, end=stop)
+58:        if self.transform:
+59:            steps = self.transform(steps)
+62:        for col in self.decode_columns:
+67:        # reshape action
+68:        if &quot;action&quot; in steps:
+69:            act_shape = self.num_steps if not self.complete_traj else len(self.episode_indices[episode+self.idx_offset])
+70:            steps[&quot;action&quot;] = steps[&quot;action&quot;].reshape(act_shape, -1)
+79:class PushTSlotDataset(Dataset):
+85:    - Window stride of 1 (not frameskip) for sample indices
+86:    - Action is reshaped to (T, action_dim * frameskip) by VideoDataset
+92:    - action: Action sequence (T, action_dim * frameskip)
+93:    - proprio: Proprioception sequence (T, proprio_dim)
+94:    - state: State sequence (T, state_dim) [optional, for evaluation]
+99:        history_size: Number of history frames
+100:        num_preds: Number of future frames to predict
+101:        action_dir: Path to action pickle file
+102:        proprio_dir: Path to proprioception pickle file
+103:        state_dir: Path to state pickle file (optional)
+104:        frameskip: Frame skip factor (affects action reshaping)
+108:    def __init__(
+112:        history_size: int,
+113:        num_preds: int,
+114:        action_dir: str,
+115:        proprio_dir: str,
+116:        state_dir: str = None,
+117:        frameskip: int = 1,
+121:        self.slot_data = slot_data
+122:        self.split = split
+123:        self.history_size = history_size
+124:        self.num_preds = num_preds
+125:        self.frameskip = frameskip
+126:        self.n_steps = history_size + num_preds
+127:        self.seed = seed
+129:        # Load action and proprio data
+130:        with open(action_dir, &quot;rb&quot;) as f:
+131:            action_data = pkl.load(f)
+132:        self.action_data = action_data[split]
+134:        with open(proprio_dir, &quot;rb&quot;) as f:
+135:            proprio_data = pkl.load(f)
+136:        self.proprio_data = proprio_data[split]
+139:        self.state_data = None
+140:        if state_dir is not None:
+141:            with open(state_dir, &quot;rb&quot;) as f:
+142:                state_data = pkl.load(f)
+143:            self.state_data = state_data[split]
+146:        self.samples = self._build_sample_index()
+149:        self._compute_normalization_stats()
+151:        logging.info(f&quot;[{split}] Created dataset with {len(self.samples)} samples from {len(self.slot_data)} videos&quot;)
+157:        Matches VideoDataset behavior: stride of 1, not frameskip.
+162:        clip_len = self.n_steps * self.frameskip
+164:        for video_id, slots in self.slot_data.items():
+180:        Compute mean and std for action and proprio normalization.</pre></div><button class="expand-btn">Show more</button></div></div></div></div>
+<div class="message assistant" id="msg-2026-06-03T04-20-32-572Z"><div class="message-header"><span class="role-label">Assistant</span><a href="#msg-2026-06-03T04-20-32-572Z" class="timestamp-link"><time datetime="2026-06-03T04:20:32.572Z" data-timestamp="2026-06-03T04:20:32.572Z">2026-06-03T04:20:32.572Z</time></a></div><div class="message-content">
+<div class="tool-use" data-tool-id="toolu_01GTzDadkEuKPCo3rSKuwZLZ"><div class="tool-header"><span class="tool-icon">⚙</span> Read</div><div class="truncatable"><div class="truncatable-content"><pre class="json">{
+  &#34;file_path&#34;: &#34;/Users/zubincarvalho/cjepa/src/custom_codes/custom_dataset.py&#34;,
+  &#34;offset&#34;: 180,
+  &#34;limit&#34;: 120
+}</pre></div><button class="expand-btn">Show more</button></div></div></div></div>
+<div class="message tool-reply" id="msg-2026-06-03T04-20-32-585Z"><div class="message-header"><span class="role-label">Tool reply</span><a href="#msg-2026-06-03T04-20-32-585Z" class="timestamp-link"><time datetime="2026-06-03T04:20:32.585Z" data-timestamp="2026-06-03T04:20:32.585Z">2026-06-03T04:20:32.585Z</time></a></div><div class="message-content"><div class="tool-result"><div class="truncatable"><div class="truncatable-content"><pre>180	        Compute mean and std for action and proprio normalization.
+181	        
+182	        Matches WrapTorchTransform(norm_col_transform(dataset, col)) behavior:
+183	        - Computes stats over the RESHAPED action column (T, action_dim * frameskip)
+184	        - No clamping of std (WrapTorchTransform doesn&#x27;t clamp)
+185	        - Uses tensor mean/std with unsqueeze(0)
+186	        
+187	        Note: VideoDataset reshapes action to (T, -1) before transform is applied.
+188	        &quot;&quot;&quot;
+189	        # Collect all actions and proprios in their RESHAPED form
+190	        # This matches how VideoDataset provides data to the transform
+191	        all_actions = []
+192	        all_proprios = []
+193	        
+194	        for video_id in self.action_data.keys():
+195	            action_raw = self.action_data[video_id]  # (num_frames, action_dim)
+196	            # Reshape to match VideoDataset&#x27;s reshape: (T, action_dim * frameskip)
+197	            # VideoDataset does: steps[&quot;action&quot;].reshape(act_shape, -1)
+198	            # where act_shape = num_steps and the raw actions are clip_len = n_steps * frameskip
+199	            # So each T gets frameskip consecutive actions flattened
+200	            num_frames = action_raw.shape[0]
+201	            clip_len = self.n_steps * self.frameskip
+202	            
+203	            # Iterate over all possible clips (stride 1, matching _build_sample_index)
+204	            for start_idx in range(0, num_frames - clip_len + 1):
+205	                # Get clip_len consecutive raw actions
+206	                action_clip = action_raw[start_idx:start_idx + clip_len]  # (clip_len, action_dim)
+207	                # Reshape to (n_steps, action_dim * frameskip) - matching VideoDataset
+208	                action_reshaped = action_clip.reshape(self.n_steps, -1)
+209	                all_actions.append(action_reshaped)
+210	        
+211	        for video_id in self.proprio_data.keys():
+212	            proprio_raw = self.proprio_data[video_id]  # (num_frames, proprio_dim)
+213	            num_frames = proprio_raw.shape[0]
+214	            clip_len = self.n_steps * self.frameskip
+215	            
+216	            for start_idx in range(0, num_frames - clip_len + 1):
+217	                # Get frames with frameskip (matching VideoDataset: data[::frameskip])
+218	                frame_indices = [start_idx + i * self.frameskip for i in range(self.n_steps)]
+219	                if frame_indices[-1] &lt; num_frames:
+220	                    proprio_clip = proprio_raw[frame_indices]  # (n_steps, proprio_dim)
+221	                    all_proprios.append(proprio_clip)
+222	        
+223	        # Stack and compute stats matching norm_col_transform:
+224	        # data.mean(0).unsqueeze(0), data.std(0).unsqueeze(0)
+225	        all_actions = torch.from_numpy(np.concatenate(all_actions, axis=0)).float()  # (N*T, action_dim*frameskip)
+226	        all_proprios = torch.from_numpy(np.concatenate(all_proprios, axis=0)).float()  # (N*T, proprio_dim)
+227	        
+228	        # Match norm_col_transform: mean(0).unsqueeze(0), std(0).unsqueeze(0)
+229	        self.action_mean = all_actions.mean(0).unsqueeze(0)  # (1, action_dim * frameskip)
+230	        self.action_std = all_actions.std(0).unsqueeze(0)    # (1, action_dim * frameskip)
+231	        
+232	        self.proprio_mean = all_proprios.mean(0).unsqueeze(0)  # (1, proprio_dim)
+233	        self.proprio_std = all_proprios.std(0).unsqueeze(0)    # (1, proprio_dim)
+234	    
+235	    def __len__(self):
+236	        return len(self.samples)
+237	    
+238	    def __getitem__(self, idx):
+239	        video_id, start_idx = self.samples[idx]
+240	        
+241	        # clip_len = n_steps * frameskip raw frames
+242	        clip_len = self.n_steps * self.frameskip
+243	        
+244	        # Get frame indices with frameskip for slots (matching VideoDataset: data[::frameskip])
+245	        frame_indices = [start_idx + i * self.frameskip for i in range(self.n_steps)]
+246	        
+247	        # Extract slot embeddings: (n_steps, num_slots, slot_dim)
+248	        slots = self.slot_data[video_id]
+249	        pixels_embed = torch.from_numpy(slots[frame_indices]).float()
+250	        
+251	        # Extract and reshape actions (matching VideoDataset behavior)
+252	        # VideoDataset gets clip_len consecutive raw actions, then reshapes to (n_steps, -1)
+253	        action_raw = self.action_data[video_id]
+254	        action_clip = action_raw[start_idx:start_idx + clip_len]  # (clip_len, action_dim)
+255	        # Reshape to (n_steps, action_dim * frameskip) - matching VideoDataset&#x27;s reshape
+256	        action = torch.from_numpy(action_clip.reshape(self.n_steps, -1)).float()
+257	        
+258	        # Extract proprio with frameskip (matching VideoDataset: data[::frameskip])
+259	        proprio_raw = self.proprio_data[video_id]
+260	        proprio = torch.from_numpy(proprio_raw[frame_indices]).float()
+261	        
+262	        # Normalize action and proprio (matching WrapTorchTransform behavior)
+263	        # Note: No nan_to_num here - that&#x27;s done in forward pass like train_causalwm.py
+264	        action = (action - self.action_mean) / self.action_std
+265	        proprio = (proprio - self.proprio_mean) / self.proprio_std
+266	        
+267	        sample = {
+268	            &quot;pixels_embed&quot;: pixels_embed,  # (T, S, D)
+269	            &quot;action&quot;: action,              # (T, action_dim * frameskip)
+270	            &quot;proprio&quot;: proprio,            # (T, proprio_dim)
+271	        }
+272	        
+273	        # Optionally include state
+274	        if self.state_data is not None:
+275	            state_raw = self.state_data[video_id]
+276	            state = torch.from_numpy(state_raw[frame_indices]).float()
+277	            sample[&quot;state&quot;] = state
+278	        
+279	        return sample
+280	
+281	</pre></div><button class="expand-btn">Show more</button></div></div></div></div>
+<div class="message assistant" id="msg-2026-06-03T04-21-04-577Z"><div class="message-header"><span class="role-label">Assistant</span><a href="#msg-2026-06-03T04-21-04-577Z" class="timestamp-link"><time datetime="2026-06-03T04:21:04.577Z" data-timestamp="2026-06-03T04:21:04.577Z">2026-06-03T04:21:04.577Z</time></a></div><div class="message-content">
+<div class="thinking"><div class="thinking-label">Thinking</div></div></div></div>
+<div class="message assistant" id="msg-2026-06-03T04-21-27-313Z"><div class="message-header"><span class="role-label">Assistant</span><a href="#msg-2026-06-03T04-21-27-313Z" class="timestamp-link"><time datetime="2026-06-03T04:21:27.313Z" data-timestamp="2026-06-03T04:21:27.313Z">2026-06-03T04:21:27.313Z</time></a></div><div class="message-content">
+<div class="assistant-text"><p>I now have the full picture across all three reference pipelines. Here's the cross-check of CLEVRER and PushT against your LIBERO setup.</p>
+<h2>Master comparison</h2>
+<table>
+<thead>
+<tr>
+<th>Axis</th>
+<th><strong>CLEVRER</strong> (<code>from_clevrer_slot</code>)</th>
+<th><strong>PushT</strong> (<code>from_pusht_slot</code>)</th>
+<th><strong>PushT-AP</strong> (<code>AP_node_pusht_slot</code>)</th>
+<th><strong>Your LIBERO</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Has actions?</td>
+<td>❌ none</td>
+<td>✅ + proprio</td>
+<td>✅ + proprio</td>
+<td>✅ action only</td>
+</tr>
+<tr>
+<td><strong>Action injection</strong></td>
+<td>—</td>
+<td><strong>channel-concat</strong> (<code>dim=-1</code>, D grows)</td>
+<td><strong>node/extra-slot</strong> (<code>dim=2</code>, +2 slots)</td>
+<td><strong>node/extra-slot</strong> (+1 slot)</td>
+</tr>
+<tr>
+<td>Predictor</td>
+<td>base <code>MaskedSlotPredictor</code></td>
+<td>base <code>MaskedSlotPredictor</code></td>
+<td><code>MaskedSlot_AP_Predictor</code></td>
+<td><code>_RoboMaskedSlotPredictor</code> (AP)</td>
+</tr>
+<tr>
+<td>Mask exclusion</td>
+<td>none</td>
+<td>none (action in channels)</td>
+<td>last 2 slots</td>
+<td>last 1 slot</td>
+</tr>
+<tr>
+<td>Future loss</td>
+<td>positional MSE, all slots</td>
+<td>Hungarian <em>or</em> MSE on <code>:pixels_dim</code></td>
+<td>Hungarian on object slots</td>
+<td>Hungarian on object slots</td>
+</tr>
+<tr>
+<td>History loss</td>
+<td>MSE on masked slots</td>
+<td>MSE on masked slots</td>
+<td>MSE on masked slots</td>
+<td>MSE on masked slots</td>
+</tr>
+<tr>
+<td>Loss = hist + future</td>
+<td>✅ equal weight</td>
+<td>✅ (+proprio)</td>
+<td>✅ (+proprio)</td>
+<td>✅</td>
+</tr>
+<tr>
+<td>Target <code>.detach()</code></td>
+<td>✅ explicit</td>
+<td>✅ explicit</td>
+<td>✅ explicit</td>
+<td>⚠️ via caller only</td>
+</tr>
+<tr>
+<td><strong>Slot L2-norm</strong></td>
+<td>❌ raw</td>
+<td>❌ raw</td>
+<td>❌ raw</td>
+<td>✅ <strong>unit-norm</strong></td>
+</tr>
+<tr>
+<td><strong>EMA target</strong></td>
+<td>❌</td>
+<td>❌</td>
+<td>❌</td>
+<td>✅ (inert)</td>
+</tr>
+<tr>
+<td>Masking RNG</td>
+<td>fixed seed (same slots)</td>
+<td>fixed seed</td>
+<td>fixed seed</td>
+<td>global (random each step)</td>
+</tr>
+<tr>
+<td>Frameskip</td>
+<td>dataset windowing</td>
+<td>window + <strong>action reshaped to <code>A·frameskip</code></strong></td>
+<td>same</td>
+<td>window only (verify ⬇️)</td>
+</tr>
+</tbody>
+</table>
+<h2>The key takeaway: which "PushT" you're comparing to matters</h2>
+<p>There are <strong>two</strong> PushT scripts and they condition on actions in fundamentally different ways:</p>
+<ul>
+<li><code>train_causalwm_from_pusht_slot.py</code> → <strong>channel-concat</strong>: action is embedded, tiled across slots, and concatenated onto the <em>feature dimension</em>. Slot dim grows; the action rides on every slot; loss is sliced to the pixel sub-vector.</li>
+<li><code>train_causalwm_AP_node_pusht_slot.py</code> → <strong>node-slot</strong>: action is appended as a <em>separate extra slot</em> (a "node"), excluded from masking and stripped before loss.</li>
+</ul>
+<p><strong>Your LIBERO adapter follows the node-slot (AP) variant</strong> — same as the second script, with 1 extra slot instead of 2 (no proprio). So when you "cross-check against PushT," compare against <code>AP_node_pusht_slot.py</code>, not <code>from_pusht_slot.py</code>. Comparing against the channel-concat script would be apples-to-oranges on the single most important architectural axis.</p>
+<h2>CLEVRER is your clean "no-action" baseline</h2>
+<p>CLEVRER is the simplest reference: base predictor, <strong>positional MSE</strong> (no Hungarian), no actions, no normalization. Relative to it, your LIBERO adds four things: <code>+action slot</code>, <code>+Hungarian matching</code>, <code>+L2 normalization</code>, <code>+EMA</code>. If you want to isolate whether your action conditioning helps, the CLEVRER-style config (set <code>condition_on_actions=False</code>, <code>loss_type="mse"</code>) is the ablation that most closely reproduces CLEVRER's objective — and your adapter already supports exactly that path.</p>
+<h2>Divergences to reconcile for a fair cross-check</h2>
+<ol>
+<li>
+<p><strong>L2 normalization (you) vs raw slots (all three references).</strong> This is the biggest one and it's universal — none of CLEVRER/PushT/PushT-AP normalize. Your loss scale and checkpoints are not comparable to any of them. Either drop it, or accept that only <em>relative</em> (within-LIBERO) comparisons are valid.</p>
+</li>
+<li>
+<p><strong>Hungarian vs positional MSE — match the reference you're citing.</strong> CLEVRER uses positional MSE; PushT/PushT-AP make Hungarian a config flag (<code>use_hungarian_matching</code>). Your adapter hard-defaults to <code>hungarian_mse</code>. If you compare future-loss numbers to a reference run that had <code>use_hungarian=False</code>, they won't line up. Set <code>loss_type</code> to whatever the reference run used.</p>
+</li>
+<li>
+<p><strong>⚠️ Frameskip action handling — verify your LIBERO dataset.</strong> The PushT dataset reshapes actions to <code>(T, action_dim · frameskip)</code> — i.e. when <code>frameskip&gt;1</code> it <em>flattens all skipped raw actions</em> into each frame's action so no control input is lost. Your train loop passes plain <code>(B, T, 7)</code> actions, implying one action per (skipped) frame. <strong>If your <code>frameskip&gt;1</code> and <code>libero100_dataset</code> does NOT aggregate the skipped actions, you're silently dropping intermediate control inputs</strong> — the model sees frame t and frame t+frameskip but only one of the <code>frameskip</code> actions between them. This is a potential correctness bug, not just a comparability issue. I can't see <code>libero100_dataset.py</code>, so confirm: with <code>frameskip&gt;1</code>, does it flatten <code>A·frameskip</code> per frame (like PushT) or drop them? If you run <code>frameskip=1</code> everywhere, this is moot.</p>
+</li>
+<li>
+<p><strong>Action/proprio normalization.</strong> PushT z-score-normalizes actions per-dimension at the dataset level (<code>(action - mean)/std</code>). Your train script has <code>normalize_actions</code> defaulting to <code>False</code>. If your reference PushT comparison used normalized actions and you don't, the action encoder sees very differently-scaled inputs.</p>
+</li>
+</ol>
+<p>The two correctness items worth acting on are <strong>#3 (frameskip action aggregation)</strong> — verify the LIBERO dataset — and the earlier <strong>defensive <code>.detach()</code></strong> in <code>compute_loss</code>. The rest (normalization, Hungarian, EMA) are comparability choices, not bugs. Want me to pull up <code>libero100_dataset.py</code> reasoning if you paste it, so I can confirm the frameskip action handling against PushT?</p></div></div></div>
+<div class="message user" id="msg-2026-06-03T04-30-48-762Z"><div class="message-header"><span class="role-label">User</span><a href="#msg-2026-06-03T04-30-48-762Z" class="timestamp-link"><time datetime="2026-06-03T04:30:48.762Z" data-timestamp="2026-06-03T04:30:48.762Z">2026-06-03T04:30:48.762Z</time></a></div><div class="message-content">
+<div class="user-content"><p>expand on the practicality of hungarian matching, and if we need it in our train cjepa libero</p></div></div></div>
+<div class="message assistant" id="msg-2026-06-03T04-31-32-541Z"><div class="message-header"><span class="role-label">Assistant</span><a href="#msg-2026-06-03T04-31-32-541Z" class="timestamp-link"><time datetime="2026-06-03T04:31:32.541Z" data-timestamp="2026-06-03T04:31:32.541Z">2026-06-03T04:31:32.541Z</time></a></div><div class="message-content">
+<div class="thinking"><div class="thinking-label">Thinking</div></div></div></div>
+<div class="message assistant" id="msg-2026-06-03T04-31-54-187Z"><div class="message-header"><span class="role-label">Assistant</span><a href="#msg-2026-06-03T04-31-54-187Z" class="timestamp-link"><time datetime="2026-06-03T04:31:54.187Z" data-timestamp="2026-06-03T04:31:54.187Z">2026-06-03T04:31:54.187Z</time></a></div><div class="message-content">
+<div class="assistant-text"><p>Good question — Hungarian matching is the one piece in your loss that's both expensive and architecturally debatable, so it's worth reasoning through rather than cargo-culting it from the reference.</p>
+<h2>What Hungarian matching actually solves</h2>
+<p>It exists for one reason: <strong>slot permutation invariance.</strong> Slot-attention models produce slots in an <em>arbitrary order</em> — the object that's slot #3 in the prediction might be slot #5 in the target. Positional MSE (<code>pred[i]</code> vs <code>target[i]</code>) would then punish a perfect prediction just for ordering. Hungarian finds the optimal bipartite matching per frame and compares matched pairs, so order doesn't matter.</p>
+<p>So the real question isn't "is Hungarian good" — it's <strong>"are your slots already aligned?"</strong> If they are, Hungarian is solving a non-problem at significant cost.</p>
+<h2>Why your LIBERO setup is <em>already</em> aligned</h2>
+<p>Two things make positional correspondence hold in your pipeline:</p>
+<ol>
+<li>
+<p><strong>VideoSAUR produces temporally-consistent (tracked) slots.</strong> That's the entire point of VideoSAUR's temporal-similarity objective — slot index <code>i</code> refers to the same object across frames. This is different from vanilla Slot Attention, where order is random per frame. (Note: CLEVRER's reference script uses <strong>plain positional MSE, no Hungarian at all</strong> — precisely because videosaur slots are consistent.)</p>
+</li>
+<li>
+<p><strong>The predictor architecturally anchors each output slot to its input slot.</strong> Look at <code>prepare_input</code>: every query token for slot <code>s</code> is built from <code>anchor_queries = id_projector(x[:, 0, s])</code> — the t=0 appearance of slot <code>s</code>. So output slot <code>s</code> is, by construction, <em>"predict the future of the object that was slot s at t=0."</em> The target for slot <code>s</code> is the encoder's slot <code>s</code> at future frames. With a tracking encoder, these are the same object → <strong>positional MSE is the correct, identity-consistent supervision.</strong></p>
+</li>
+</ol>
+<p>Tellingly, the reference's <strong>history loss is positional even in the AP/Hungarian variant</strong> — the comment literally says <em>"no Hungarian matching for history - slots are aligned."</em> If they're aligned in history (same encoder, same anchor), they're aligned in the future too. Using Hungarian only for the future is internally inconsistent.</p>
+<h2>The practical cost is real and ugly</h2>
+<p>This isn't a cheap regularizer. Look at the implementation:</p>
+<pre><code class="language-python">for b in range(B):
+    for t in range(T):
+        cost_np = cost_matrix.cpu().numpy()      # GPU→CPU sync, every (b,t)
+        row_ind, col_ind = linear_sum_assignment(cost_np)  # scipy, on CPU
+</code></pre>
+<ul>
+<li>A Python double loop over <code>(B × pred_frames)</code> with a <strong>GPU→CPU transfer + scipy solve on every iteration.</strong> At batch 32, pred_frames 3, that's 96 device syncs per forward pass, and it runs in your validation loop too.</li>
+<li>The O(N³) assignment itself is trivial (N=7 slots), so you're paying almost pure overhead — synchronization that stalls the GPU pipeline. On a small predictor this can easily <strong>dominate step time</strong>.</li>
+</ul>
+<h2>The subtle downside: it can <em>weaken</em> your supervision</h2>
+<p>Beyond speed: with an anchored predictor, Hungarian <em>decouples the loss from slot identity</em>. It lets a prediction get full credit by matching to whatever target slot is nearest — including a degenerate solution where slots lose their identity or collapse, as long as the <em>set</em> is right. Positional MSE keeps identity supervision tight: slot <code>s</code> must predict slot <code>s</code>. For a manipulation task where you likely care about <em>which</em> object went where (not just "some object is here"), tight identity is usually what you want.</p>
+<h2>Recommendation for LIBERO</h2>
+<p><strong>Default to <code>loss_type="mse"</code> (or <code>"cosine"</code>, since you L2-normalize), not Hungarian.</strong> It matches the reference defaults (<code>use_hungarian_matching=False</code> in <code>from_pusht_slot</code>; absent entirely in CLEVRER), it's far faster, and it's consistent with both your tracking encoder and the anchor mechanism.</p>
+<p>Treat Hungarian as a <strong>diagnostic-gated ablation</strong>, not a default. Turn it on only if you have <em>evidence</em> of permutation problems — e.g.:
+- future loss stays high while rollouts look visually fine, or
+- you suspect slot-swapping during gripper-object interaction/occlusion.</p>
+<p><strong>Cheap test to settle it empirically:</strong> run a few hundred steps with Hungarian and log how often the optimal assignment is the identity permutation:</p>
+<pre><code class="language-python">agreement = (col_ind == np.arange(N)).mean()  # per (b,t), average it
+</code></pre>
+<p>If <code>agreement</code> is ~0.95+, Hungarian is finding the identity match almost every time — it's pure overhead and you should drop it. If it's frequently re-ordering, your slots <em>aren't</em> as tracked as assumed, and Hungarian (or investigating the encoder) is justified.</p>
+<p><strong>Bottom line:</strong> you almost certainly don't need Hungarian for VideoSAUR-based LIBERO. Your encoder tracks slots and your predictor anchors them, so positional MSE/cosine is both correct and much cheaper. Keep Hungarian in the codebase as a flag, gate it behind the identity-agreement diagnostic, and don't pay for it by default.</p></div></div></div>
+        
+
+<div class="pagination">
+<a href="index.html" class="index-link">Index</a>
+<span class="disabled">&larr; Prev</span>
+<span class="current">1</span>
+<a href="page-002.html">2</a>
+<a href="page-003.html">3</a>
+<a href="page-002.html">Next &rarr;</a>
+</div>
+
+    </div>
+    <script>
+document.querySelectorAll('time[data-timestamp]').forEach(function(el) {
+    const timestamp = el.getAttribute('data-timestamp');
+    const date = new Date(timestamp);
+    const now = new Date();
+    const isToday = date.toDateString() === now.toDateString();
+    const timeStr = date.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+    if (isToday) { el.textContent = timeStr; }
+    else { el.textContent = date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + ' ' + timeStr; }
+});
+document.querySelectorAll('pre.json').forEach(function(el) {
+    let text = el.textContent;
+    text = text.replace(/"([^"]+)":/g, '<span style="color: #ce93d8">"$1"</span>:');
+    text = text.replace(/: "([^"]*)"/g, ': <span style="color: #81d4fa">"$1"</span>');
+    text = text.replace(/: (\d+)/g, ': <span style="color: #ffcc80">$1</span>');
+    text = text.replace(/: (true|false|null)/g, ': <span style="color: #f48fb1">$1</span>');
+    el.innerHTML = text;
+});
+document.querySelectorAll('.truncatable').forEach(function(wrapper) {
+    const content = wrapper.querySelector('.truncatable-content');
+    const btn = wrapper.querySelector('.expand-btn');
+    if (content.scrollHeight > 250) {
+        wrapper.classList.add('truncated');
+        btn.addEventListener('click', function() {
+            if (wrapper.classList.contains('truncated')) { wrapper.classList.remove('truncated'); wrapper.classList.add('expanded'); btn.textContent = 'Show less'; }
+            else { wrapper.classList.remove('expanded'); wrapper.classList.add('truncated'); btn.textContent = 'Show more'; }
+        });
+    }
+});
+</script>
+</body>
+</html>

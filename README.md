@@ -223,3 +223,7 @@ LIBERO actions are 7-dimensional delta end-effector commands:
 | 6 | gripper | −1=close, +1=open |
 
 Proprio stored as: `eef_pos(3) + eef_quat(4) + gripper_qpos(2)` = 9-dim.
+
+
+### Generative AI Statement
+The authors used Claude for codebase exploration, implementation support, documentation assistance, and brainstorming during the development of this project. Claude was used to help understand relevant repositories, review implementation details, compare design alternatives, identify potential issues, and suggest directions for further investigation. The authors independently evaluated all suggestions and retained full responsibility for all technical decisions, experimental design, model architecture choices, training procedures, evaluation protocols, analyses, and interpretation of results. AI-generated content was reviewed and modified by the authors as necessary, and AI-assisted artifacts were documented in accordance with course policy.
