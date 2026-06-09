@@ -1,0 +1,100 @@
+# configs/train/train_cjepa_libero_v6e.yaml
+# V6e: V6b + contrastive action loss + 5x action encoder LR.
+#
+# Diagnostic showed action encoder trained ~20x less than transformer (weight
+# drift ratio 0.05), and demo-vs-zero rollout gap was only +0.003 cosine sim.
+# V6e addresses this by:
+#   1. lambda_contrast=0.1 — hinge loss requiring different actions → different
+#      predicted futures (shuffled-batch negatives, compared at step T_h+1)
+#   2. action_encoder_lr_mult=5 — separate optimizer group at 5x base LR so
+#      the encoder actually moves when the contrastive gradient arrives
+
+defaults:
+  - _self_
+
+# ── Data ──────────────────────────────────────────────────────────────────────
+data:
+  libero_root: data/libero_100
+  camera: agentview
+  history_frames: 5
+  pred_frames: 3
+  frameskip: 4
+  batch_size: 128
+  num_workers: 1
+  val_fraction: 0.05
+  seed: 42
+  image_size: 196
+
+# ── Model ─────────────────────────────────────────────────────────────────────
+slot_encoder:
+  type: videosaur
+  checkpoint_path: checkpoints/videosaur_libero/step_0100000.pt
+  num_slots: 7
+  slot_dim: 128
+  dino_model: facebook/dinov2-small
+  n_iters: 2
+  first_step_n_iters: 3
+  predictor_blocks: 1
+  predictor_heads: 4
+  allocator_blocks: 3
+  allocator_heads: 4
+  renderer_dim: 1024
+  renderer_hidden: [1024, 1024]
+  image_size: 196
+
+predictor:
+  num_slots: 7
+  slot_dim: 128
+  history_frames: 5
+  pred_frames: 3
+  num_masked_slots: 3
+  action_dim: 28             # frameskip * 7 = 4 * 7
+  proprio_dim: 8             # ee_pos(3) + ee_ori(3) + gripper_states(2)
+  condition_on_actions: true
+  loss_type: hungarian_mse
+  lambda_contrast: 0.1      # contrastive action loss weight
+  contrast_margin: 0.5      # hinge margin in squared mean-slot distance
+  lambda_inverse: 0.0
+  depth: 6
+  heads: 16
+  dim_head: 64
+  mlp_dim: 2048
+  dropout: 0.1
+  seed: 42
+
+target_encoder:
+  use_ema: true
+  ema_decay: 0.996
+
+# ── Optimizer ─────────────────────────────────────────────────────────────────
+optimizer:
+  name: AdamW
+  lr: 2e-4
+  weight_decay: 1e-4
+  betas: [0.9, 0.95]
+  action_encoder_lr_mult: 5.0   # action_encoder + inverse_model get 5x LR
+
+scheduler:
+  name: cosine
+  warmup_steps: 2000
+  total_steps: 100000
+
+# ── Training ──────────────────────────────────────────────────────────────────
+training:
+  max_steps: 100000
+  val_every_n_steps: 1000
+  log_every_n_steps: 50
+  save_every_n_steps: 5000
+  checkpoint_dir: checkpoints/cjepa_libero_v6e
+  use_amp: true
+  grad_clip: 0.5
+  device: cuda
+
+# ── Logging ───────────────────────────────────────────────────────────────────
+wandb:
+  enable: false
+  project: robo-jepa
+  entity: null
+  name: null
+
+seed: 42

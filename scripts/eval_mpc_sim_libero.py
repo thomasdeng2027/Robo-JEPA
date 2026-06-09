@@ -44,6 +44,14 @@ _REPO_ROOT = str(Path(__file__).parents[1])
 if _REPO_ROOT not in sys.path:
     sys.path.insert(0, _REPO_ROOT)
 
+_LIBERO_ROOT = str(Path(__file__).parents[1] / "third_party" / "LIBERO")
+if _LIBERO_ROOT not in sys.path:
+    sys.path.insert(0, _LIBERO_ROOT)
+# Remove the incorrect inner path if it was added by a stale .pth file
+_LIBERO_INNER = _LIBERO_ROOT + "/libero"
+if _LIBERO_INNER in sys.path:
+    sys.path.remove(_LIBERO_INNER)
+
 import h5py
 import imageio
 import numpy as np
@@ -196,9 +204,11 @@ def load_demo_actions(hdf5_path: str, demo_key: str) -> np.ndarray:
 
 
 def load_demo_frames(hdf5_path: str, demo_key: str,
-                     image_size: int, camera: str = "agentview") -> torch.Tensor:
+                     image_size: int, camera: str = "agentview",
+                     frameskip: int = 1) -> torch.Tensor:
     """
-    Load all demo frames (normalised for model). Returns (T, 3, H, W).
+    Load demo frames at model framerate (every frameskip-th frame).
+    Returns (T_model, 3, H, W) normalised.
     Note: HDF5 frames are OpenGL-flipped; live sim frames are not — we flip here
     to match training, but do NOT flip live obs in preprocess_obs.
     """
@@ -208,7 +218,7 @@ def load_demo_frames(hdf5_path: str, demo_key: str,
         cam_key = next((c for c in cam_keys if c in obs), None)
         if cam_key is None:
             raise KeyError(f"Camera key not found. Available: {list(obs.keys())}")
-        raw = obs[cam_key][:]   # (T, H, W, 3) uint8
+        raw = obs[cam_key][::frameskip]   # (T_model, H, W, 3) uint8
     raw = raw[:, ::-1].copy()   # flip — HDF5-only
     t = torch.from_numpy(raw.astype(np.float32) / 255.0).permute(0, 3, 1, 2)
     if t.shape[-1] != image_size or t.shape[-2] != image_size:
@@ -234,22 +244,43 @@ def encode_full_demo(vs_model: VideoSAURWorldModel, frames: torch.Tensor,
 
 # ── Single-episode eval ────────────────────────────────────────────────────────
 
+def _exec_model_step(env, raw_actions_7dim: list[np.ndarray],
+                     vs_model, prev_slots_enc, image_size: int, device: str,
+                     save_video: bool, video_frames: list):
+    """
+    Execute frameskip raw 7-dim actions in the sim.  Encodes a slot after the
+    last sub-step.  Returns (obs, done, success, new_prev_slots_enc).
+    """
+    obs, done = None, False
+    for a_raw in raw_actions_7dim:
+        obs, _, done, _ = env.step(a_raw.astype(np.float64))
+        if save_video:
+            video_frames.append(obs[CAM_KEY][::-1].copy())
+        success = bool(env.check_success())
+        if success or done:
+            break
+    frame = preprocess_obs(obs[CAM_KEY], image_size)
+    new_prev = encode_frame(vs_model, frame, prev_slots_enc, device)
+    return obs, done, bool(env.check_success()), new_prev
+
+
 def run_episode(
     env,
     init_obs:         dict,          # obs dict returned by env.reset()
     policy,           # "mpc" | "demo" | "random"
-    demo_actions:     np.ndarray,    # (T-1, 7)
-    demo_slots:       torch.Tensor,  # (T, N, D) — pre-encoded from HDF5
+    demo_actions:     np.ndarray,    # (T_raw-1, 7) raw sim actions
+    demo_slots:       torch.Tensor,  # (T_model, N, D) — encoded at model framerate
     predictor:        RoboJEPAPredictor,
     vs_model:         VideoSAURWorldModel,
     T_h:              int,
     H:                int,
-    exec_steps:       int,
-    max_steps:        int,
+    exec_steps:       int,           # model steps between re-plans
+    max_steps:        int,           # max raw sim steps per episode
     n_samples:        int,
     top_k:            int,
     n_iters:          int,
-    action_dim:       int,
+    action_dim:       int,           # frameskip * 7
+    frameskip:        int,
     image_size:       int,
     device:           str,
     save_video:       bool = False,
@@ -257,93 +288,126 @@ def run_episode(
     """
     Run one full episode.
 
-    Warm-up: execute first T_h demo actions to seed the slot window.
-    Goal:    last slot from pre-encoded demo.
-    Returns dict with 'success', 'steps', 'policy', and optionally 'frames'.
+    Each "model step" = frameskip raw sim steps.  The slot window and action
+    window are maintained at model framerate.  action_window stores (frameskip*7)-dim
+    entries (concatenated raw actions) to match the predictor's action_dim.
+
+    Warm-up: execute (T_h-1) model steps using demo actions to seed the context.
+    Goal:    last slot from pre-encoded demo (at model framerate).
     """
-    goal_slots = demo_slots[-1].to(device)   # (N, D)
+    raw_7 = 7
+    goal_slots     = demo_slots[-1].to(device)   # (N, D)
     video_frames: list[np.ndarray] = []
 
-    # ── Warm-up: replay T_h demo actions ────────────────────────────────────────
-    slot_list = []
+    # ── Warm-up: (T_h-1) model steps = (T_h-1)*frameskip raw steps ──────────────
+    slot_list   = []
+    action_list = []   # will hold (T_h-1) entries of shape (action_dim,)
     prev_slots_enc = None
 
-    # Encode the initial observation (returned by env.reset())
     init_rgb = init_obs[CAM_KEY]
     if save_video:
         video_frames.append(init_rgb[::-1].copy())
     frame0 = preprocess_obs(init_rgb, image_size)
     prev_slots_enc = encode_frame(vs_model, frame0, None, device)
-    slot_list.append(prev_slots_enc[0].cpu())   # (N, D)
+    slot_list.append(prev_slots_enc[0].cpu())
 
-    for t in range(T_h - 1):
-        a = demo_actions[t] if t < len(demo_actions) else np.zeros(action_dim)
-        obs, _, _, _ = env.step(a.astype(np.float64))
-        if save_video:
-            video_frames.append(obs[CAM_KEY][::-1].copy())
-        frame = preprocess_obs(obs[CAM_KEY], image_size)
-        prev_slots_enc = encode_frame(vs_model, frame, prev_slots_enc, device)
+    raw_steps_taken = 0
+    for ms in range(T_h - 1):
+        raw_chunk = []
+        for k in range(frameskip):
+            raw_idx = ms * frameskip + k
+            a_raw = demo_actions[raw_idx] if raw_idx < len(demo_actions) else np.zeros(raw_7)
+            raw_chunk.append(a_raw.astype(np.float32))
+
+        _, done, success, prev_slots_enc = _exec_model_step(
+            env, raw_chunk, vs_model, prev_slots_enc, image_size, device,
+            save_video, video_frames,
+        )
+        raw_steps_taken += frameskip
         slot_list.append(prev_slots_enc[0].cpu())
+        action_list.append(np.concatenate(raw_chunk))  # (action_dim,)
 
-    slot_window   = torch.stack(slot_list, dim=0)                        # (T_h, N, D)
-    action_window = torch.from_numpy(demo_actions[:T_h]).float()         # (T_h, A) — action[T_h-1] is next to execute
-    steps_taken   = T_h - 1
+    # Predictor expects actions (B, T_h, A) aligned with slots (B, T_h, N, D).
+    # Append the next demo action chunk as the T_h-th entry (look-ahead convention).
+    next_ms = T_h - 1
+    next_chunk = [
+        (demo_actions[next_ms * frameskip + k] if next_ms * frameskip + k < len(demo_actions)
+         else np.zeros(raw_7)).astype(np.float32)
+        for k in range(frameskip)
+    ]
+    action_list.append(np.concatenate(next_chunk))
 
-    # ── Main loop ────────────────────────────────────────────────────────────────
+    slot_window   = torch.stack(slot_list, dim=0)                          # (T_h, N, D)
+    action_window = torch.from_numpy(np.stack(action_list, axis=0)).float()  # (T_h, action_dim)
+
+    # ── Main loop (in model steps) ───────────────────────────────────────────────
     success = bool(env.check_success())
-    done = False
+    done    = False
 
-    while not success and steps_taken < max_steps:
-        remaining = max_steps - steps_taken
+    while not success and not done and raw_steps_taken < max_steps:
+        remaining_model = (max_steps - raw_steps_taken) // frameskip
+        if remaining_model <= 0:
+            break
 
-        # ── Select actions for this planning window ────────────────────────────
+        # ── Build this window's raw action plan ────────────────────────────────
         if policy == "demo":
-            idx_start = steps_taken
-            idx_end   = min(idx_start + exec_steps, len(demo_actions))
-            window_actions = demo_actions[idx_start:idx_end]
-            if len(window_actions) == 0:
+            plan_model = min(exec_steps, remaining_model)
+            raw_start  = raw_steps_taken
+            window_raw: list[list[np.ndarray]] = []
+            for ms in range(plan_model):
+                chunk = []
+                for k in range(frameskip):
+                    raw_idx = raw_start + ms * frameskip + k
+                    a_raw = demo_actions[raw_idx] if raw_idx < len(demo_actions) else np.zeros(raw_7)
+                    chunk.append(a_raw.astype(np.float32))
+                window_raw.append(chunk)
+            if not window_raw:
                 break
+
         elif policy == "random":
-            n_act = min(exec_steps, remaining)
-            window_actions = np.random.uniform(ACTION_LOW, ACTION_HIGH,
-                                               size=(n_act, action_dim)).astype(np.float32)
+            plan_model = min(exec_steps, remaining_model)
+            window_raw = [
+                [np.random.uniform(ACTION_LOW, ACTION_HIGH, size=raw_7).astype(np.float32)
+                 for _ in range(frameskip)]
+                for _ in range(plan_model)
+            ]
+
         else:  # mpc
-            plan_h = min(H, remaining)
-            _, cem_actions = cem_plan(
+            plan_model = min(H, remaining_model)
+            _, cem_acts = cem_plan(
                 predictor, slot_window, action_window, goal_slots,
-                H=plan_h, n_samples=n_samples, top_k=top_k, n_iters=n_iters,
+                H=plan_model, n_samples=n_samples, top_k=top_k, n_iters=n_iters,
                 action_dim=action_dim, device=device,
             )
-            window_actions = cem_actions[:min(exec_steps, plan_h)].numpy()
+            exec_model = min(exec_steps, plan_model)
+            cem_np     = cem_acts[:exec_model].numpy()   # (exec_model, action_dim)
+            # Split each action_dim-dim vector into frameskip raw 7-dim chunks
+            window_raw = [
+                [cem_np[ms, k * raw_7:(k + 1) * raw_7] for k in range(frameskip)]
+                for ms in range(exec_model)
+            ]
 
-        # ── Execute window ─────────────────────────────────────────────────────
-        for a in window_actions:
-            obs, _, done, _ = env.step(a.astype(np.float64))
-            steps_taken += 1
-            if save_video:
-                video_frames.append(obs[CAM_KEY][::-1].copy())
+        # ── Execute model steps ────────────────────────────────────────────────
+        for raw_chunk in window_raw:
+            _, done, success, prev_slots_enc = _exec_model_step(
+                env, raw_chunk, vs_model, prev_slots_enc, image_size, device,
+                save_video, video_frames,
+            )
+            raw_steps_taken += frameskip
 
-            success = bool(env.check_success())
-            if success:
+            if success or done or raw_steps_taken >= max_steps:
                 break
 
-            # Update slot window
-            frame = preprocess_obs(obs[CAM_KEY], image_size)
-            prev_slots_enc = encode_frame(vs_model, frame, prev_slots_enc, device)
-            new_slot = prev_slots_enc[0].cpu()   # (N, D)
-            slot_window = torch.cat([slot_window[1:], new_slot.unsqueeze(0)], dim=0)
-            action_window = torch.cat([
-                action_window[1:],
-                torch.from_numpy(a).float().unsqueeze(0),
-            ], dim=0)
-
-            if done or steps_taken >= max_steps:
-                break
+            # Update windows at model framerate
+            new_slot       = prev_slots_enc[0].cpu()
+            new_action_28  = torch.from_numpy(np.concatenate(raw_chunk)).float().unsqueeze(0)
+            slot_window    = torch.cat([slot_window[1:],   new_slot.unsqueeze(0)], dim=0)
+            action_window  = torch.cat([action_window[1:], new_action_28],         dim=0)
 
         if done:
             break
 
-    result: dict = {"success": success, "steps": steps_taken, "policy": policy}
+    result: dict = {"success": success, "steps": raw_steps_taken, "policy": policy}
     if save_video:
         result["frames"] = video_frames
     return result
@@ -388,6 +452,7 @@ def main():
     T_h        = cfg.predictor.history_frames
     action_dim = cfg.predictor.action_dim
     image_size = cfg.data.image_size
+    frameskip  = cfg.data.get("frameskip", 1)
 
     # ── Load VideoSAUR ──────────────────────────────────────────────────────────
     print(f"Loading VideoSAUR: {args.vs_ckpt}")
@@ -470,7 +535,8 @@ def main():
             # Pre-encode full demo to get goal slots
             try:
                 demo_frames  = load_demo_frames(str(demo_hdf5), demo_key,
-                                                image_size, args.camera)
+                                                image_size, args.camera,
+                                                frameskip=frameskip)
                 demo_slots   = encode_full_demo(vs_model, demo_frames, device)
                 demo_actions = load_demo_actions(str(demo_hdf5), demo_key)
             except Exception as e:
@@ -503,6 +569,7 @@ def main():
                         top_k=args.top_k,
                         n_iters=args.n_iters,
                         action_dim=action_dim,
+                        frameskip=frameskip,
                         image_size=image_size,
                         device=device,
                         save_video=do_collect,

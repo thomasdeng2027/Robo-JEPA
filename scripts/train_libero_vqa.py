@@ -181,6 +181,7 @@ def train(args):
         n_distractors   = args.n_distractors,
         max_task_len    = args.max_task_len,
         val_fraction    = args.val_fraction,
+        num_slots       = args.num_slots,
     )
 
     # Build vocab to get vocab size
@@ -280,6 +281,8 @@ def main():
     p.add_argument("--n_distractors",   type=int, default=3,
                    help="Wrong task choices per question")
     p.add_argument("--max_task_len",    type=int, default=20)
+    p.add_argument("--num_slots",       type=int, default=None,
+                   help="Truncate slot dim to this value (e.g. 7 to match predictor)")
     p.add_argument("--num_layers",      type=int, default=6)
     p.add_argument("--num_heads",       type=int, default=8)
     p.add_argument("--ffn_dim",         type=int, default=512)

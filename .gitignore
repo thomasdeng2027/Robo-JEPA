@@ -7,6 +7,7 @@ __pycache__/
 dist/
 build/
 *.pyo
+*.png
 
 # Jupyter
 .ipynb_checkpoints/

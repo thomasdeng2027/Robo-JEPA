@@ -149,7 +149,7 @@ def main():
                     np.save(str(out_path), slots)
                 else:
                     T_obs    = max(predictor.history_frames, int(T * obs_frac))
-                    obs      = slots[:T_obs]
+                    obs      = slots[:T_obs, :predictor.num_slots]
                     rolled   = rollout_trajectory(predictor, obs, T, device)
                     np.save(str(out_path), rolled)
 

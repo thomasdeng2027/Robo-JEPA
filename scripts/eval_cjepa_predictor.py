@@ -178,6 +178,44 @@ def hungarian_cosine_sim(pred: torch.Tensor, target: torch.Tensor) -> float:
     return float((-cost[row, col]).mean())
 
 
+def hungarian_cosine_sim_detail(
+    pred: torch.Tensor, target: torch.Tensor
+) -> tuple[float, np.ndarray, np.ndarray]:
+    """
+    Hungarian-matched cosine similarity with per-slot breakdown.
+
+    pred, target: (N, D)
+    Returns:
+        mean_sim:      scalar mean cosine similarity (same as hungarian_cosine_sim)
+        per_slot_sims: (N,) cosine sim of each *pred* slot to its best-matched target
+        col_assignment: (N,) target slot index assigned to each pred slot
+    """
+    pred_n   = F.normalize(pred,   dim=-1).numpy()
+    target_n = F.normalize(target, dim=-1).numpy()
+    cost     = -(pred_n @ target_n.T)
+    row, col = linear_sum_assignment(cost)
+    per_slot = -cost[row, col]          # (N,) cosine sims, ordered by pred slot index
+    return float(per_slot.mean()), per_slot, col
+
+
+def slot_mask_areas(attn: torch.Tensor) -> np.ndarray:
+    """
+    Compute mean fraction of patches owned by each slot over a trajectory.
+
+    attn: (T, N, P) — slot attention weights (soft or hard)
+    Returns:
+        areas: (N,) float — mean patch fraction per slot, sums to 1.
+               Higher = large slot (background/table), lower = small slot (mug/tool).
+    """
+    T, N, P = attn.shape
+    # Hard assignment: each patch goes to the slot with highest attention
+    seg = attn.argmax(dim=1)   # (T, P)
+    areas = np.zeros(N, dtype=np.float32)
+    for n in range(N):
+        areas[n] = float((seg == n).float().mean())
+    return areas
+
+
 def hungarian_mse(pred: torch.Tensor, target: torch.Tensor) -> float:
     """Hungarian-matched MSE. pred, target: (N, D)."""
     pred_n   = F.normalize(pred,   dim=-1).numpy()
@@ -231,7 +269,31 @@ def autoregressive_rollout(
         cur_proprio = (proprio_buf[-T_h:].unsqueeze(0).to(device)
                        if proprio_buf is not None else None)      # (1, T_h, P) or None
 
-        new_slots = predictor.predict(cur_slots, cur_actions, cur_proprio).squeeze(0).cpu()  # (pred_frames, N, D)
+        # For FAC models, pass the next pred_frames future actions as conditioning
+        fut_act = fut_prop = None
+        if predictor.future_action_conditioning:
+            n_fut = min(pred_frames, H - j)
+            raw_fut = future_actions[j : j + n_fut]
+            # Pad to pred_frames if near end of trajectory.
+            # raw_fut may be empty if future_actions is shorter than H (off-by-one
+            # when actions tensor has T-1 entries but we slice up to index T).
+            # Fall back to the last action in the context buffer.
+            if len(raw_fut) < pred_frames:
+                fallback = raw_fut[-1:] if len(raw_fut) > 0 else action_buf[-1:]
+                pad = fallback.expand(pred_frames - len(raw_fut), -1)
+                raw_fut = torch.cat([raw_fut, pad], dim=0)
+            fut_act = raw_fut.unsqueeze(0).to(device)
+            if future_proprio is not None:
+                raw_fp = future_proprio[j : j + n_fut]
+                if len(raw_fp) < pred_frames:
+                    fallback_p = raw_fp[-1:] if len(raw_fp) > 0 else proprio_buf[-1:]
+                    pad_p = fallback_p.expand(pred_frames - len(raw_fp), -1)
+                    raw_fp = torch.cat([raw_fp, pad_p], dim=0)
+                fut_prop = raw_fp.unsqueeze(0).to(device)
+
+        new_slots = predictor.predict(cur_slots, cur_actions, cur_proprio,
+                                      future_actions=fut_act,
+                                      future_proprio=fut_prop).squeeze(0).cpu()  # (pred_frames, N, D)
 
         # NaN/inf guard — predictor can produce degenerate outputs on out-of-distribution input
         if not torch.isfinite(new_slots).all():
@@ -286,8 +348,14 @@ def evaluate_metrics(gt_slots: torch.Tensor, predictor: RoboJEPAPredictor,
     if stride is None:
         stride = H_max
 
-    results = {k: {"sim_model": [], "sim_baseline": [], "mse_model": [], "mse_baseline": []}
-               for k in eval_horizons}
+    # Aggregate buckets: per-horizon lists of scalars and per-slot arrays
+    results = {k: {
+        "sim_model":      [],
+        "sim_baseline":   [],
+        "mse_model":      [],
+        "mse_baseline":   [],
+        "per_slot_sims":  [],   # list of (N,) arrays — one per prediction window
+    } for k in eval_horizons}
 
     predictor.eval()
     with torch.no_grad():
@@ -309,6 +377,15 @@ def evaluate_metrics(gt_slots: torch.Tensor, predictor: RoboJEPAPredictor,
                 ctx_actions = torch.rand_like(ctx_actions) * 2.0 - 1.0
                 fut_actions = torch.rand_like(fut_actions) * 2.0 - 1.0
 
+            # NaN check on GT context
+            if not ctx_slots.isfinite().all():
+                import warnings
+                warnings.warn(
+                    f"evaluate_metrics: non-finite GT slots at t_start={t_start}, skipping window.",
+                    RuntimeWarning, stacklevel=2,
+                )
+                continue
+
             pred_future = autoregressive_rollout(
                 predictor, ctx_slots, ctx_actions, fut_actions, H_max, device,
                 ctx_proprio=ctx_proprio, future_proprio=fut_proprio,
@@ -320,7 +397,19 @@ def evaluate_metrics(gt_slots: torch.Tensor, predictor: RoboJEPAPredictor,
                 gt_k   = gt_slots[t_start + k - 1]   # (N, D)
                 pred_k = pred_future[k - 1]           # (N, D)
 
-                results[k]["sim_model"].append(hungarian_cosine_sim(pred_k, gt_k))
+                # NaN check on predictions
+                if not pred_k.isfinite().all():
+                    import warnings
+                    warnings.warn(
+                        f"evaluate_metrics: non-finite predicted slots at t_start={t_start}, "
+                        f"k={k}. Replacing with zeros for metric computation.",
+                        RuntimeWarning, stacklevel=2,
+                    )
+                    pred_k = torch.zeros_like(pred_k)
+
+                mean_sim, per_slot, _ = hungarian_cosine_sim_detail(pred_k, gt_k)
+                results[k]["sim_model"].append(mean_sim)
+                results[k]["per_slot_sims"].append(per_slot)
                 results[k]["sim_baseline"].append(hungarian_cosine_sim(last_slot, gt_k))
                 results[k]["mse_model"].append(hungarian_mse(pred_k, gt_k))
                 results[k]["mse_baseline"].append(hungarian_mse(last_slot, gt_k))
@@ -329,7 +418,19 @@ def evaluate_metrics(gt_slots: torch.Tensor, predictor: RoboJEPAPredictor,
     summary = {}
     for k, vals in results.items():
         for metric, v in vals.items():
-            if v:
+            if not v:
+                continue
+            if metric == "per_slot_sims":
+                # Stack: (W, N) where W = number of prediction windows
+                stacked = np.stack(v, axis=0)          # (W, N)
+                mean_per_slot = stacked.mean(axis=0)   # (N,)
+                summary[f"k{k}/slot_sim_min"]    = float(mean_per_slot.min())
+                summary[f"k{k}/slot_sim_median"] = float(np.median(mean_per_slot))
+                summary[f"k{k}/slot_sim_max"]    = float(mean_per_slot.max())
+                summary[f"k{k}/slot_sim_std"]    = float(mean_per_slot.std())
+                # Store per-slot breakdown for downstream analysis
+                summary[f"k{k}/slot_sim_per_slot"] = mean_per_slot.tolist()
+            else:
                 summary[f"k{k}/{metric}"] = float(np.mean(v))
     return summary
 
@@ -365,8 +466,9 @@ def make_comparison_gif(
     gt_slots:    torch.Tensor,    # (T, N, D)
     predictor:   RoboJEPAPredictor,
     vs_model:    VideoSAURWorldModel,
-    actions:     torch.Tensor,    # (T, 7)
-    T_h: int, T_pred: int,
+    actions:     torch.Tensor,    # (T, A)
+    T_h: int,
+    viz_horizon: int,
     out_path: str,
     device: str,
     slot_colors: np.ndarray,
@@ -378,11 +480,14 @@ def make_comparison_gif(
     """
     Build a side-by-side comparison GIF across evenly-spaced prediction windows.
 
-    Each GIF frame shows a (3 x (T_h + T_pred)) image grid:
+    Each GIF frame shows a (4 x (T_h + viz_horizon)) image grid:
       Row 0: actual frames
       Row 1: GT slot overlay
-      Row 2: predicted slot overlay (history = copy of GT; future = decoder masks from predicted slots)
+      Row 2: predicted slot overlay — autoregressive rollout for viz_horizon steps
+      Row 3: persistence baseline — last context frame's GT slots repeated
 
+    Row 3 lets you directly see whether the predictor is doing better than
+    "just copy the last seen frame", which is the hardest baseline to beat.
     The GIF scrolls through n_windows windows from the trajectory.
     """
     T = frames_disp.shape[0]
@@ -391,7 +496,7 @@ def make_comparison_gif(
     gt_attn_np = gt_attn.numpy()                           # (T, N, P)
 
     # Choose evenly-spaced window start positions
-    valid_starts = list(range(T_h, T - T_pred + 1))
+    valid_starts = list(range(T_h, T - viz_horizon + 1))
     if not valid_starts:
         print("  [viz] Trajectory too short for visualization, skipping.")
         return
@@ -403,45 +508,59 @@ def make_comparison_gif(
 
     with torch.no_grad():
         for t_start in window_starts:
-            seq_len = T_h + T_pred
-            rows = []  # will hold 3 rows of (H, seq_len*W+padding, 3)
-
             # ── Collect per-frame panels ───────────────────────────────────────
             raw_panels    = []  # row 0: actual frames
             gt_panels     = []  # row 1: GT overlay
-            pred_panels   = []  # row 2: predicted overlay
+            pred_panels   = []  # row 2: predicted overlay (autoregressive rollout)
+            pers_panels   = []  # row 3: persistence baseline
 
-            # History frames: use GT attention for both GT and predicted rows
+            # History frames: GT attention for all rows
             for t in range(t_start - T_h, t_start):
                 fr = frames_np[t]
                 at = gt_attn_np[t]
+                overlay = _attn_overlay(fr, at, slot_colors, patch_h, patch_w)
                 raw_panels.append(fr)
-                gt_panels.append(_attn_overlay(fr, at, slot_colors, patch_h, patch_w))
-                pred_panels.append(_attn_overlay(fr, at, slot_colors, patch_h, patch_w))
+                gt_panels.append(overlay)
+                pred_panels.append(overlay)
+                pers_panels.append(overlay)
 
-            # Future frames: predict and decode
-            ctx_slots   = gt_slots[t_start - T_h : t_start].unsqueeze(0).to(device)  # (1, T_h, N, D)
-            ctx_actions = actions[t_start - T_h : t_start].unsqueeze(0).to(device)   # (1, T_h, 7)
-            ctx_proprio = (proprio[t_start - T_h : t_start].unsqueeze(0).to(device)
-                           if proprio is not None else None)                           # (1, T_h, P) or None
+            # Autoregressive rollout for viz_horizon future steps
+            ctx_slots_raw  = gt_slots[t_start - T_h : t_start]           # (T_h, N, D)
+            ctx_actions_cpu = actions[t_start - T_h : t_start]            # (T_h, A)
+            fut_actions_cpu = actions[t_start : t_start + viz_horizon]    # (viz_horizon, A)
+            ctx_proprio_cpu = (proprio[t_start - T_h : t_start]
+                               if proprio is not None else None)           # (T_h, P) or None
+            fut_proprio_cpu = (proprio[t_start : t_start + viz_horizon]
+                               if proprio is not None else None)           # (viz_horizon, P) or None
 
-            # Normalize input slots to match training, then rescale output for decoder
-            slot_norms  = ctx_slots.norm(dim=-1, keepdim=True).clamp(min=1e-6)
-            mean_norm   = slot_norms.mean().item()
-            ctx_slots_n = ctx_slots / slot_norms
+            # mean_norm: used to rescale unit-norm predictor outputs back to VideoSAUR magnitude
+            mean_norm = ctx_slots_raw.norm(dim=-1).mean().item()
 
-            pred_future = predictor.predict(ctx_slots_n, ctx_actions, ctx_proprio).squeeze(0)  # (T_pred, N, D)
-            # Rescale unit-norm predictions back to VideoSAUR slot magnitude for decoder
+            pred_future = autoregressive_rollout(
+                predictor, ctx_slots_raw, ctx_actions_cpu, fut_actions_cpu,
+                viz_horizon, device,
+                ctx_proprio=ctx_proprio_cpu,
+                future_proprio=fut_proprio_cpu,
+            )  # (viz_horizon, N, D) — unit-norm; FAC injection handled inside rollout
+
             pred_future_rescaled = pred_future * mean_norm
-            pred_masks  = decode_slots_to_masks(vs_model, pred_future_rescaled, device)  # (T_pred, N, P)
+            pred_masks = decode_slots_to_masks(vs_model, pred_future_rescaled, device)  # (viz_horizon, N, P)
             pred_masks_np = pred_masks.numpy()
 
-            for k in range(T_pred):
+            # Persistence baseline: last context frame's GT slots + frame, frozen for all future steps.
+            # Both the attention map AND the underlying frame are fixed so the panel is truly static —
+            # any visual change in pred slots vs persistence is purely from the predictor, not the video.
+            last_ctx_attn = gt_attn_np[t_start - 1]          # (N, P) — frozen attention
+            last_ctx_frame = frames_np[t_start - 1]           # (H, W, 3) — frozen frame
+            pers_overlay = _attn_overlay(last_ctx_frame, last_ctx_attn, slot_colors, patch_h, patch_w)
+
+            for k in range(viz_horizon):
                 t = t_start + k
                 fr = frames_np[t]
                 raw_panels.append(fr)
                 gt_panels.append(_attn_overlay(fr, gt_attn_np[t], slot_colors, patch_h, patch_w))
                 pred_panels.append(_attn_overlay(fr, pred_masks_np[k], slot_colors, patch_h, patch_w))
+                pers_panels.append(pers_overlay)
 
             # ── Add a thin vertical separator between history and future ──────
             sep = np.ones((H, 3, 3), dtype=np.float32) * 0.15  # dark gray bar
@@ -454,9 +573,10 @@ def make_comparison_gif(
                         result.append(sep)
                 return result
 
-            row0 = np.concatenate(add_sep(raw_panels),  axis=1)  # (H, W*seq+sep, 3)
-            row1 = np.concatenate(add_sep(gt_panels),   axis=1)
-            row2 = np.concatenate(add_sep(pred_panels), axis=1)
+            row0 = np.concatenate(add_sep(raw_panels),   axis=1)
+            row1 = np.concatenate(add_sep(gt_panels),    axis=1)
+            row2 = np.concatenate(add_sep(pred_panels),  axis=1)
+            row3 = np.concatenate(add_sep(pers_panels),  axis=1)
 
             # ── Add row labels ─────────────────────────────────────────────────
             lbl_w = 90
@@ -469,12 +589,13 @@ def make_comparison_gif(
             row0 = np.concatenate([make_label("frames",    H), row0], axis=1)
             row1 = np.concatenate([make_label("GT slots",  H), row1], axis=1)
             row2 = np.concatenate([make_label("pred slots",H), row2], axis=1)
+            row3 = np.concatenate([make_label("persist.",  H), row3], axis=1)
 
             # ── Thin horizontal separator between rows ─────────────────────────
             hsep = np.ones((2, row0.shape[1], 3), dtype=np.float32) * 0.4
-            panel = np.concatenate([row0, hsep, row1, hsep, row2], axis=0)
+            panel = np.concatenate([row0, hsep, row1, hsep, row2, hsep, row3], axis=0)
 
-            # ── Annotate history/future boundary with text ─────────────────────
+            # ── Annotate history/future boundary ──────────────────────────────
             label_y = panel.shape[0] - 4
             label_x = lbl_w + T_h * W + 4
             cv2.putText(panel, f"t={t_start}", (label_x, label_y),
@@ -509,6 +630,9 @@ def main():
     p.add_argument("--eval_horizons", default="1,5,10,20,30",
                    help="Comma-separated future steps to evaluate via autoregressive rollout "
                         "(default: 1,5,10,20,30)")
+    p.add_argument("--viz_horizon", type=int, default=10,
+                   help="Number of future frames to show in GIF visualizations via autoregressive "
+                        "rollout (default: 10). Independent of eval_horizons.")
     args = p.parse_args()
 
     cfg    = OmegaConf.load(args.cfg)
@@ -615,17 +739,55 @@ def main():
                      for k in eval_horizons]
             print(f"  cosine sim [GT actions] — {' | '.join(parts)}")
 
+            # ── Per-slot diagnostic: mask area vs cosine sim ───────────────────
+            # Compute GT mask area per slot (fraction of patches owned)
+            areas = slot_mask_areas(gt_attn)   # (N,) — mean patch fraction per slot
+
+            # At the shortest horizon, report per-slot sim vs area
+            k_diag = eval_horizons[0]
+            per_slot_sims_diag = gt_m.get(f"k{k_diag}/slot_sim_per_slot", None)
+            if per_slot_sims_diag is not None:
+                sims_arr = np.array(per_slot_sims_diag)
+                # Rank slots by GT mask area (ascending = smallest first)
+                area_rank = np.argsort(areas)
+                print(f"  [per-slot @ k={k_diag}]  "
+                      f"min_sim={sims_arr.min():.3f}  "
+                      f"med_sim={np.median(sims_arr):.3f}  "
+                      f"max_sim={sims_arr.max():.3f}  "
+                      f"std={sims_arr.std():.3f}")
+                print(f"  [slot details]  "
+                      + "  ".join(
+                          f"s{n}:sim={sims_arr[n]:.3f},area={areas[n]:.3f}"
+                          for n in area_rank
+                      ))
+                # Spearman-style check: do small-area slots have lower sim?
+                small_slots  = area_rank[:2]    # 2 smallest
+                large_slots  = area_rank[-2:]   # 2 largest
+                small_sim    = sims_arr[small_slots].mean()
+                large_sim    = sims_arr[large_slots].mean()
+                gap = large_sim - small_sim
+                flag = " <<< SMALL-OBJECT GAP DETECTED" if gap > 0.08 else ""
+                print(f"  [area-sim gap]  small_slots_sim={small_sim:.3f}  "
+                      f"large_slots_sim={large_sim:.3f}  gap={gap:+.3f}{flag}")
+
             # ── Eval 2: visualization ──────────────────────────────────────────
             if n_viz_done < args.n_viz:
-                gif_path = str(out_dir / f"{traj_name}.gif")
-                make_comparison_gif(
-                    frames_disp, gt_attn, gt_slots, predictor, vs_model,
-                    actions, T_h, T_pred, gif_path, device,
-                    viz.slot_colors, patch_h, patch_w,
-                    fps=args.fps,
-                    proprio=proprio,
-                )
-                n_viz_done += 1
+                if T < T_h + args.viz_horizon:
+                    print(f"  [viz] Trajectory too short for viz_horizon={args.viz_horizon}, skipping")
+                    n_viz_done += 1
+                else:
+                    gif_path = str(out_dir / f"{traj_name}.gif")
+                    try:
+                        make_comparison_gif(
+                            frames_disp, gt_attn, gt_slots, predictor, vs_model,
+                            actions, T_h, args.viz_horizon, gif_path, device,
+                            viz.slot_colors, patch_h, patch_w,
+                            fps=args.fps,
+                            proprio=proprio,
+                        )
+                    except Exception as viz_e:
+                        print(f"  [viz WARN] {viz_e}")
+                    n_viz_done += 1
 
         except Exception as e:
             print(f"  [WARN] {e}")
@@ -679,6 +841,24 @@ def main():
             mse_b = aggregates["gt"].get(f"k{k}/mse_baseline/mean", float("nan"))
             print(f"k={k:<3}   {sim_m:>20.4f}  {sim_b:>12.4f}  {mse_m:>10.4f}  {mse_b:.4f}")
         print("=" * 75)
+
+        # Per-slot sim distribution table
+        print("\nPER-SLOT COSINE SIMILARITY DISTRIBUTION")
+        print("=" * 75)
+        print(f"{'k':>5}  {'min':>8}  {'median':>8}  {'max':>8}  {'std':>8}  "
+              f"{'range(max-min)':>14}")
+        print("-" * 75)
+        for k in eval_horizons:
+            s_min = aggregates["gt"].get(f"k{k}/slot_sim_min/mean",    float("nan"))
+            s_med = aggregates["gt"].get(f"k{k}/slot_sim_median/mean", float("nan"))
+            s_max = aggregates["gt"].get(f"k{k}/slot_sim_max/mean",    float("nan"))
+            s_std = aggregates["gt"].get(f"k{k}/slot_sim_std/mean",    float("nan"))
+            s_rng = s_max - s_min if not (np.isnan(s_max) or np.isnan(s_min)) else float("nan")
+            print(f"k={k:<3}   {s_min:>8.4f}  {s_med:>8.4f}  {s_max:>8.4f}  "
+                  f"{s_std:>8.4f}  {s_rng:>14.4f}")
+        print("=" * 75)
+        print("  Large range (max-min > 0.15) → per-slot failure, small objects likely worst.")
+        print("  Small range → failure is uniform (rollout drift, not object-specific).")
 
     # ── Save JSON ───────────────────────────────────────────────────────────────
     results_path = out_dir / "metrics.json"

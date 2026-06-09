@@ -62,11 +62,11 @@ ACTION_HIGH =  1.0
 # ── Data loading ───────────────────────────────────────────────────────────────
 
 def load_trajectory(hdf5_path: str, demo_key: str, camera: str,
-                    image_size: int, max_T: int = 300):
+                    image_size: int, max_T: int = 300, frameskip: int = 1):
     """
     Returns:
         frames_model: (T, 3, H, W) float32 — ImageNet-normalised for model
-        actions:      (T-1, 7) float32     — delta EEF actions
+        actions:      (T-1, frameskip*7) float32 — frameskip raw actions concatenated per step
     """
     candidates = CAM_KEYS.get(camera, [camera])
     with h5py.File(hdf5_path, "r") as f:
@@ -75,9 +75,22 @@ def load_trajectory(hdf5_path: str, demo_key: str, camera: str,
         if cam_key is None:
             raise KeyError(f"No camera key for '{camera}'. Available: {list(obs.keys())}")
         T_raw = obs[cam_key].shape[0]
-        T = min(T_raw, max_T)
-        raw  = obs[cam_key][:T]
-        acts = f["data"][demo_key]["actions"][:T - 1].astype(np.float32)  # T-1 transitions
+        T_raw_capped = min(T_raw, max_T * frameskip)
+        raw_all  = obs[cam_key][:T_raw_capped]
+        acts_all = f["data"][demo_key]["actions"][:T_raw_capped - 1].astype(np.float32)
+
+    # Apply frameskip: sample every frameskip-th frame
+    frame_ids = list(range(0, T_raw_capped, frameskip))
+    raw = raw_all[frame_ids]   # (T, H, W, 3)
+
+    # Aggregate actions between consecutive sampled frames
+    max_raw_act = acts_all.shape[0]
+    action_chunks = []
+    for t in frame_ids[:-1]:
+        raw_ids = [min(t + k, max_raw_act - 1) for k in range(frameskip)]
+        chunk = acts_all[raw_ids]          # (frameskip, 7)
+        action_chunks.append(chunk.reshape(-1))   # (frameskip*7,)
+    acts = np.stack(action_chunks, axis=0)  # (T-1, frameskip*7)
 
     raw = raw[:, ::-1].copy()
     disp = torch.from_numpy(raw.astype(np.float32) / 255.0).permute(0, 3, 1, 2)
@@ -284,10 +297,11 @@ def main():
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    T_h       = cfg.predictor.history_frames
+    T_h        = cfg.predictor.history_frames
     action_dim = cfg.predictor.action_dim
     image_size = cfg.data.image_size
-    H         = args.horizon
+    frameskip  = cfg.data.get("frameskip", 1)
+    H          = args.horizon
 
     # ── Load VideoSAUR ──────────────────────────────────────────────────────────
     print(f"Loading VideoSAUR: {args.vs_ckpt}")
@@ -337,6 +351,7 @@ def main():
         try:
             frames, actions = load_trajectory(
                 hdf5_path, demo_key, args.camera, image_size, args.max_T,
+                frameskip=frameskip,
             )
             T = frames.shape[0]
             min_len = T_h + H + 1

@@ -114,6 +114,7 @@ class LiberoSlotsVQADataset(Dataset):
         max_task_len:    int  = 20,
         n_sample_frames: int  = 10,
         n_distractors:   int  = 3,
+        num_slots:       int  = None,
         seed:            int  = 42,
     ):
         super().__init__()
@@ -123,6 +124,7 @@ class LiberoSlotsVQADataset(Dataset):
         self.max_task_len    = max_task_len
         self.n_sample_frames = n_sample_frames
         self.n_distractors   = n_distractors
+        self.num_slots       = num_slots
         self._rng            = np.random.default_rng(seed)
 
     def __len__(self):
@@ -146,6 +148,8 @@ class LiberoSlotsVQADataset(Dataset):
 
         # Load slots
         slots = np.load(traj["slots_path"])                 # (T, N, C)
+        if self.num_slots is not None:
+            slots = slots[:, :self.num_slots]               # truncate N if needed
         sampled = self._sample_frames(slots)                # (n_sample_frames, N, C)
         video_emb = torch.from_numpy(sampled.astype(np.float32))
 
@@ -245,6 +249,7 @@ def build_libero_vqa_datasets(
     n_distractors:   int   = 3,
     max_task_len:    int   = 20,
     val_fraction:    float = 0.1,
+    num_slots:       int   = None,
     seed:            int   = 42,
 ) -> tuple[LiberoSlotsVQADataset, LiberoSlotsVQADataset]:
     """
@@ -298,6 +303,7 @@ def build_libero_vqa_datasets(
         max_task_len    = max_task_len,
         n_sample_frames = n_sample_frames,
         n_distractors   = n_distractors,
+        num_slots       = num_slots,
     )
     train_ds = LiberoSlotsVQADataset(train_trajs, seed=seed,     **kw)
     val_ds   = LiberoSlotsVQADataset(val_trajs,   seed=seed+1,   **kw)

@@ -99,24 +99,52 @@ def encode_slots_fp32(
     return context_slots, target_slots, context_actions, batch
 
 
-def normalize_slots(slots: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+def normalize_slots(
+    slots: torch.Tensor,
+) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
     """
-    L2-normalize slots to unit vectors and return the mean norm for rescaling.
+    L2-normalize slots to unit vectors and return per-slot norms for loss weighting.
 
     VideoSAUR slots have L2 norm ≈ 6.  Passing raw slots to the predictor means
     the model must also learn to reproduce the correct magnitude, making training
     harder.  Normalizing to unit vectors lets the predictor focus purely on
     slot *directions* — which is exactly what cosine-sim eval measures.
 
+    Per-slot norms are a cheap proxy for slot spatial extent: small-area slots
+    (mug, tool) tend to have smaller raw norms.  When norm_weighted_loss is
+    enabled, the caller inverts these norms to upweight small slots in the loss.
+
     Args:
-        slots: (..., D) — any shape ending in the slot dimension
+        slots: (B, T, N, D) or any shape where the last dim is the slot dimension
     Returns:
-        normed:    same shape, each slot vector is unit-length
-        mean_norm: scalar — average norm across all slots (use to rescale at inference)
+        normed:         same shape, each slot vector is unit-length
+        mean_norm:      scalar — average norm across all slots (use to rescale at inference)
+        per_slot_norms: same shape as slots[..., 0] — L2 norm of each slot before normalisation
     """
-    norms = slots.norm(dim=-1, keepdim=True).clamp(min=1e-6)
+    norms = slots.norm(dim=-1, keepdim=True).clamp(min=1e-6)   # (..., 1)
     mean_norm = norms.mean().detach()
-    return slots / norms, mean_norm
+    per_slot_norms = norms.squeeze(-1).detach()                  # (...) == slots[..., 0].shape
+    return slots / norms, mean_norm, per_slot_norms
+
+
+def _build_slot_weights(
+    per_slot_norms: torch.Tensor,
+) -> torch.Tensor:
+    """
+    Compute inverse-norm slot weights from raw per-slot L2 norms.
+
+    Small-area slots (mug, tool) have smaller VideoSAUR feature norms.
+    Taking the inverse and normalising to mean=1 amplifies their gradient
+    contribution without changing the overall loss scale.
+
+    Args:
+        per_slot_norms: (B, T, N) — raw L2 norms before slot normalisation
+    Returns:
+        weights: (B, T, N) — per-slot loss weights, normalised to mean=1 per frame
+    """
+    inv = 1.0 / per_slot_norms.clamp(min=1e-6)          # (B, T, N)
+    mean_inv = inv.mean(dim=-1, keepdim=True)            # (B, T, 1)
+    return inv / mean_inv.clamp(min=1e-8)               # normalised, mean=1 per frame
 
 
 def online_step(
@@ -125,18 +153,47 @@ def online_step(
     context_actions: torch.Tensor,
     predictor: RoboJEPAPredictor,
     context_proprio: Optional[torch.Tensor] = None,
+    future_actions: Optional[torch.Tensor] = None,
+    future_proprio: Optional[torch.Tensor] = None,
 ) -> dict:
     """
     Predictor forward+loss given pre-encoded slots (already on device, fp32).
     Run this inside the autocast context for bf16 mixed precision.
     """
-    context_slots, _ = normalize_slots(context_slots)
-    target_slots, _  = normalize_slots(target_slots)
+    # NaN guard — degenerate VideoSAUR outputs can destabilise training
+    if not context_slots.isfinite().all() or not target_slots.isfinite().all():
+        import warnings
+        n_bad_ctx = (~context_slots.isfinite()).sum().item()
+        n_bad_tgt = (~target_slots.isfinite()).sum().item()
+        warnings.warn(
+            f"online_step: non-finite slots detected "
+            f"(context: {n_bad_ctx} elements, target: {n_bad_tgt} elements). "
+            "Skipping batch.",
+            RuntimeWarning,
+            stacklevel=2,
+        )
+        zero = torch.tensor(0.0, device=context_slots.device, requires_grad=True)
+        return {"loss": zero,
+                "future_loss": zero,
+                "history_loss": zero,
+                "persistence_cosine": torch.tensor(float("nan"))}
+
+    context_slots, _, ctx_norms = normalize_slots(context_slots)
+    target_slots,  _, tgt_norms = normalize_slots(target_slots)
+
+    # Build slot weights if the predictor uses norm-weighted loss
+    slot_weights = None
+    if predictor.norm_weighted_loss:
+        slot_weights = _build_slot_weights(tgt_norms)  # (B, T_total, N)
+
     loss, info = predictor.training_step(
         slots=context_slots,
         target_slots=target_slots,
         actions=context_actions,
         proprio=context_proprio,
+        slot_weights=slot_weights,
+        future_actions=future_actions,
+        future_proprio=future_proprio,
     )
 
     # In-training cosine sim diagnostic (cheap, no extra forward pass).
@@ -170,19 +227,40 @@ def offline_step(
     actions = batch["actions"].to(device)  # (B, T_total-1, 7)
     proprio = batch["proprio"].to(device) if "proprio" in batch else None  # (B, T_total, P)
 
+    T_pred = predictor.pred_frames
     context_slots   = slots[:, :history_frames]
     target_slots    = slots
     context_actions = actions[:, :history_frames]
     context_proprio = proprio[:, :history_frames] if proprio is not None else None
+    # actions has T_total-1 entries (no outgoing action for the last frame).
+    # Pad with zeros so future_actions always has exactly T_pred steps.
+    if predictor.future_action_conditioning:
+        fut_act_raw = actions[:, history_frames:history_frames + T_pred]
+        if fut_act_raw.shape[1] < T_pred:
+            pad = torch.zeros(fut_act_raw.shape[0], T_pred - fut_act_raw.shape[1],
+                              fut_act_raw.shape[2], device=fut_act_raw.device)
+            fut_act_raw = torch.cat([fut_act_raw, pad], dim=1)
+        future_actions = fut_act_raw
+        future_proprio = proprio[:, history_frames:history_frames + T_pred] if proprio is not None else None
+    else:
+        future_actions = None
+        future_proprio = None
 
-    context_slots, _ = normalize_slots(context_slots)
-    target_slots, _  = normalize_slots(target_slots)
+    context_slots, _, _ctx_norms = normalize_slots(context_slots)
+    target_slots,  _, tgt_norms  = normalize_slots(target_slots)
+
+    slot_weights = None
+    if predictor.norm_weighted_loss:
+        slot_weights = _build_slot_weights(tgt_norms)
 
     loss, info = predictor.training_step(
         slots=context_slots,
         target_slots=target_slots,
         actions=context_actions,
         proprio=context_proprio,
+        slot_weights=slot_weights,
+        future_actions=future_actions,
+        future_proprio=future_proprio,
     )
     return {"loss": loss, **info}
 
@@ -191,14 +269,31 @@ def offline_step(
 
 def build_optimizer(model: nn.Module, cfg) -> torch.optim.Optimizer:
     opt_cfg = cfg.optimizer
-    name = opt_cfg.get("name", "AdamW")
-    lr   = float(opt_cfg.lr)
-    wd   = float(opt_cfg.get("weight_decay", 1e-4))
-    betas = tuple(opt_cfg.get("betas", [0.9, 0.95]))
+    name    = opt_cfg.get("name", "AdamW")
+    lr      = float(opt_cfg.lr)
+    wd      = float(opt_cfg.get("weight_decay", 1e-4))
+    betas   = tuple(opt_cfg.get("betas", [0.9, 0.95]))
+    ae_mult = float(opt_cfg.get("action_encoder_lr_mult", 1.0))
+
+    if ae_mult != 1.0:
+        # Separate param group with higher LR for action_encoder (and inverse_model if present)
+        action_params, other_params = [], []
+        for n, p in model.named_parameters():
+            if n.startswith("action_encoder") or n.startswith("inverse_model"):
+                action_params.append(p)
+            else:
+                other_params.append(p)
+        param_groups = [
+            {"params": other_params,  "lr": lr},
+            {"params": action_params, "lr": lr * ae_mult, "name": "action_encoder"},
+        ]
+    else:
+        param_groups = model.parameters()
+
     if name == "AdamW":
-        return torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=wd, betas=betas)
+        return torch.optim.AdamW(param_groups, lr=lr, weight_decay=wd, betas=betas)
     elif name == "Adam":
-        return torch.optim.Adam(model.parameters(), lr=lr, betas=betas)
+        return torch.optim.Adam(param_groups, lr=lr, betas=betas)
     raise ValueError(f"Unknown optimizer: {name}")
 
 
@@ -392,6 +487,19 @@ def train(cfg_path: str, mode: str, slot_cache_dir: str | None, resume_from: str
                     )
                     ctx_proprio = (batch["proprio"][:, :history_frames].to(device)
                                    if "proprio" in batch else None)
+                    T_pred = pred_cfg["pred_frames"]
+                    if predictor.future_action_conditioning and "actions" in batch:
+                        _fa = batch["actions"][:, history_frames:history_frames + T_pred].to(device)
+                        if _fa.shape[1] < T_pred:
+                            _pad = torch.zeros(_fa.shape[0], T_pred - _fa.shape[1],
+                                               _fa.shape[2], device=_fa.device)
+                            _fa = torch.cat([_fa, _pad], dim=1)
+                        fut_actions = _fa
+                        fut_proprio = (batch["proprio"][:, history_frames:history_frames + T_pred].to(device)
+                                       if "proprio" in batch else None)
+                    else:
+                        fut_actions = None
+                        fut_proprio = None
                 ema.update()
             # Predictor forward in bf16
             with torch.cuda.amp.autocast(enabled=use_amp, dtype=_autocast_dtype):
@@ -399,7 +507,9 @@ def train(cfg_path: str, mode: str, slot_cache_dir: str | None, resume_from: str
                     info = offline_step(batch, predictor, device, history_frames)
                 else:
                     info = online_step(ctx_slots, tgt_slots, ctx_actions, predictor,
-                                       context_proprio=ctx_proprio)
+                                       context_proprio=ctx_proprio,
+                                       future_actions=fut_actions,
+                                       future_proprio=fut_proprio)
 
             loss = info["loss"]
             if not torch.isfinite(loss):
